@@ -17,6 +17,8 @@ Check the displayed gateway and follow the prompts. For aTrust, select a sign-in
 
 To build a standalone executable, run `go build .`. In the commands above, replace `go run .` with `.\synlink.exe` on Windows or `./synlink` on Linux and macOS. Run `go test ./...` to test locally without a campus account.
 
+For prebuilt binaries, open **Actions → CI → Run workflow** on GitHub. Manual runs and pushes of `v*` tags produce downloadable archives for Windows, Linux and macOS (`darwin`) on AMD64 and ARM64 after all checks pass. Each archive includes `SHA256SUMS` for the executable, the license and third-party notices.
+
 Synlink checks gateway and tunnel certificates against the system trust store. Gateways with untrusted certificates or mismatched hostnames will fail to connect. EasyConnect uses a legacy TLS 1.1 and RC4 tunnel for protocol compatibility. Prefer a modern VPN protocol when your institution offers one.
 
 ## Connect your apps

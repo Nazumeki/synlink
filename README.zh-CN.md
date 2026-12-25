@@ -17,6 +17,8 @@ go run . atrust --server vpn.campus.example --port 8443
 
 运行 `go build .` 可生成独立的可执行文件。使用时，将上述命令中的 `go run .` 替换为 Windows 下的 `.\synlink.exe` 或 Linux 和 macOS 下的 `./synlink`。运行 `go test ./...` 可在本地执行测试，无需校园网账号。
 
+如需预编译版本，请在 GitHub 中选择 **Actions → CI → Run workflow**。手动运行或推送以 `v` 开头的标签后，所有检查通过即可下载 Windows、Linux 和 macOS（`darwin`）的 AMD64 和 ARM64 构建包。每个压缩包均包含可执行文件、对应的 `SHA256SUMS` 校验文件、许可证和第三方声明。
+
 Synlink 使用系统信任的根证书验证网关和隧道证书。如果证书不受信任或主机名不匹配，连接将失败。为兼容 EasyConnect 协议，隧道仍使用较旧的 TLS 1.1 和 RC4。如果学校或单位提供更现代的 VPN 协议，建议优先使用。
 
 ## 配置应用代理

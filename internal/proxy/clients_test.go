@@ -18,8 +18,8 @@ import (
 	"synlink/clients"
 )
 
-// Mixed and SOCKS listeners can bind both transports on the same port.
-func clientListener(t *testing.T) net.Listener {
+// Mixed, SOCKS and Shadowsocks listeners can bind both transports on one port.
+func listenTCPWithFreeUDPPort(t *testing.T) net.Listener {
 	t.Helper()
 	for range 20 {
 		// Windows may reserve consecutive blocks of ephemeral ports for UDP.
@@ -78,7 +78,7 @@ func TestClientProfiles(t *testing.T) {
 			})
 
 			// Use temporary ports and a private working directory to leave running clients alone.
-			in := clientListener(t)
+			in := listenTCPWithFreeUDPPort(t)
 			addr := in.Addr().(*net.TCPAddr)
 			// Make localhost match both the gateway exception and a suffix.
 			config := strings.NewReplacer(tc.port, fmt.Sprint(addr.Port), "11080", fmt.Sprint(s.socks.Addr().(*net.TCPAddr).Port),

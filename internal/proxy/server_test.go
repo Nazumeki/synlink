@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -250,7 +249,10 @@ func TestMobileTraffic(t *testing.T) {
 	if strings.Contains(out.String(), "ss://") || strings.Contains(out.String(), "password") {
 		t.Fatal("unexpected mobile credentials without --mobile")
 	}
-	if err := s.listenMobile(netip.MustParseAddrPort("127.0.0.1:0")); err != nil {
+	in := listenTCPWithFreeUDPPort(t)
+	addr := in.Addr().(*net.TCPAddr).AddrPort()
+	in.Close()
+	if err := s.listenMobile(addr); err != nil {
 		s.Close()
 		t.Fatal(err)
 	}
