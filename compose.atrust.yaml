@@ -1,0 +1,9 @@
+services:
+  vpn:
+    image: !reset null
+    build: ./atrust
+    shm_size: 512m
+    environment:
+      VNC_SIZE: 1366x768
+    extra_hosts:
+      localhost.sangfor.com.cn: 127.0.0.1

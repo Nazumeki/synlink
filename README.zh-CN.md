@@ -1,0 +1,98 @@
+# Synlink
+
+[English](README.md) | 简体中文
+
+Synlink 通过 EasyConnect 或 aTrust 连接 VPN，在本机提供 SOCKS5 和 HTTP 代理，也支持手机通过 Shadowsocks 接入。Synlink 的可执行文件内置了这两种 VPN 客户端。如果登录时必须使用厂商提供的客户端，请参考 [Docker 部署指南](docs/docker.md)。
+
+## 快速开始
+
+安装 Go 1.26 或更高版本。根据学校或单位的 VPN 使用指南选择协议，将 `vpn.campus.example` 替换为网关主机名，然后在仓库根目录运行对应的命令。默认端口为 443。
+
+```sh
+go run . easyconnect --server vpn.campus.example
+go run . atrust --server vpn.campus.example --port 8443
+```
+
+核对终端显示的网关地址，按提示登录。使用 aTrust 时，请从网关提供的登录方式中选择一种。如果选择 CAS 或 OAuth2，请在浏览器中打开终端显示的链接，再将回调网址粘贴到终端。请勿分享会话链接或终端输出。按 Ctrl+C 断开连接。
+
+运行 `go build .` 可生成独立的可执行文件。使用时，将上述命令中的 `go run .` 替换为 Windows 下的 `.\synlink.exe` 或 Linux 和 macOS 下的 `./synlink`。运行 `go test ./...` 可在本地执行测试，无需校园网账号。
+
+Synlink 使用系统信任的根证书验证网关和隧道证书。如果证书不受信任或主机名不匹配，连接将失败。为兼容 EasyConnect 协议，隧道仍使用较旧的 TLS 1.1 和 RC4。如果学校或单位提供更现代的 VPN 协议，建议优先使用。
+
+## 配置应用代理
+
+| 代理类型 | 地址 |
+| --- | --- |
+| SOCKS5 | `127.0.0.1:11080` |
+| HTTP（支持 CONNECT） | `127.0.0.1:18888` |
+
+Synlink 按规则分流。匹配网关 IPv4 规则或 aTrust 域名规则的流量通过 VPN，其余流量（包括 IPv6）直连。解析域名时，Synlink 优先使用网关下发的记录和可用的 VPN DNS，再尝试系统 DNS。本机的其他用户也能访问这两个代理端口。
+
+在 **v2rayN**、Proxifier 或浏览器中添加 SOCKS5 代理，地址填 `127.0.0.1:11080`，无需认证。如果应用支持通过代理解析域名，请开启该选项，让 Synlink 收到校内主机名。支持 HTTP 代理的应用也可以使用 `127.0.0.1:18888`。
+
+### 自动生成分流配置
+
+连接成功后，Synlink 会在当前目录的 `synlink-profiles/` 下生成七份配置。使用 Docker 或需要提前生成配置时，将以下示例中的地址改为自己的 VPN 网关，运行命令即可，无需登录。
+
+```sh
+go run . profiles --server vpn.zju.edu.cn
+```
+
+在这个示例中，配置会将 `zju.edu.cn` 及其子域名交给 Synlink。VPN 网关和常用的校内登录主机（`auth`、`authserver`、`cas`、`login`、`sso`）优先直连。仅当网关域名以 `.edu.cn` 或 `.edu` 结尾时，Synlink 才会推断学校域名。
+
+所有配置均包含知网、万方、维普、ScienceDirect、超星、学堂在线等[学术与学习平台](clients/profiles.go)。其余流量（包括直接访问 IP 地址的请求）直连。能否访问资源仍取决于 VPN 策略和学校的订阅权限。
+
+更换网关后，请在客户端重新加载或导入配置。每次连接都会覆盖生成的文件。如需添加网段或让其他登录页面直连，请在单独的副本中修改。
+
+### 桌面客户端分流
+
+| 客户端 | 启动方式 | 应用代理设置 |
+| --- | --- | --- |
+| Mihomo / Clash Verge Rev | 导入 `synlink-profiles/mihomo.yaml`，选择规则模式并开启系统代理 | HTTP 或 SOCKS5，`127.0.0.1:17890` |
+| V2Ray | `v2ray run -c synlink-profiles/v2ray.json` | SOCKS5，`127.0.0.1:17891` |
+| sing-box | `sing-box run -c synlink-profiles/sing-box.json` | HTTP 或 SOCKS5，`127.0.0.1:17892` |
+| Xray | `xray run -c synlink-profiles/xray.json` | SOCKS5，`127.0.0.1:17893` |
+| Surge for Mac | 导入 `synlink-profiles/surge.conf` 并选择规则模式 | 开启 Surge 系统代理 |
+
+运行 `go test -count=1 -v ./internal/proxy -run TestClientProfiles` 可验证校园网、学术网站、学习平台和直连规则。测试使用临时端口，调用 `PATH` 中的 `mihomo`、`v2ray`、`sing-box` 和 `xray`，自动跳过未安装的客户端。
+
+### 手机客户端
+
+在可信的局域网内，将以下示例中的 IP 换成电脑的局域网 IPv4 地址。请在电脑防火墙中设置规则，仅允许你的手机访问 TCP 和 UDP 的 18388 端口。
+
+```sh
+go run . easyconnect --server vpn.campus.example --mobile 192.168.1.20
+```
+
+`atrust` 也支持 `--mobile`。使用 **Shadowrocket**、**v2rayNG** 等 Shadowsocks 客户端扫描终端二维码，或导入 [SIP002](https://shadowsocks.org/doc/sip002.html) 格式的 `ss://` 链接。手动添加时，服务器填写电脑的局域网地址，端口填写 `18388`，加密方式选择 `aes-256-gcm`，密码填写终端显示的会话密码。请勿分享二维码和链接。每次重启 Synlink 后需重新导入。
+
+链接只包含节点信息。请另行使用 `synlink-profiles/` 中的分流规则。
+
+- **Shadowrocket** — 选中 Synlink 节点，将全局路由设为「配置」，然后加载 `shadowrocket.conf`。
+- **Quantumult X** — 将 Shadowsocks 节点命名为 `Synlink`，把 `quantumult-x.conf` 中的规则合并到 `[filter_local]` 下，放在匹配范围更广的规则之前。只保留一条末尾规则。
+- **Stash 或手机版 Mihomo** — 在 `mihomo.yaml` 的私人副本中，用下面的内容替换整个 `proxies` 段，并修改局域网地址和密码。
+
+```yaml
+proxies:
+  - name: Synlink
+    type: ss
+    server: 192.168.1.20
+    port: 18388
+    cipher: aes-256-gcm
+    password: "REPLACE_WITH_SESSION_PASSWORD"
+    udp: true
+```
+
+## 其他 VPN 协议
+
+各校提供的 VPN 服务示例见 [VPN 使用指南](docs/campus-vpn.md)。如果学校或单位提供了 [WireGuard](https://wiki.metacubex.one/en/config/proxies/wg/)、[OpenVPN](https://wiki.metacubex.one/en/config/proxies/openvpn/) 或 IKEv2 配置，请直接在兼容的客户端中使用。如果 WebVPN 仅支持浏览器访问，请通过其门户网站访问资源。
+
+在 Linux 上，如果网关兼容 Cisco AnyConnect、Pulse 或 Array，可以配合使用 [OpenConnect](https://www.infradead.org/openconnect/protocols.html) 和 [ocproxy](https://manpages.debian.org/trixie/ocproxy/ocproxy.1.en.html) 在本机提供 SOCKS5 代理。请根据网关类型将 `--protocol` 设为 `anyconnect`、`pulse` 或 `array`。
+
+```sh
+openconnect --protocol=anyconnect --script-tun --script "ocproxy -D 11080" vpn.campus.example
+```
+
+## 许可证
+
+Synlink 采用 [GNU AGPL v3](LICENSE)。第三方组件的版权声明和许可条款见 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。

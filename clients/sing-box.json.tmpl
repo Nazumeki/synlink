@@ -1,0 +1,22 @@
+{
+  "inbounds": [
+    { "type": "mixed", "listen": "127.0.0.1", "listen_port": 17892 }
+  ],
+  "outbounds": [
+    { "type": "direct", "tag": "direct" },
+    {
+      "type": "socks",
+      "tag": "synlink",
+      "server": "127.0.0.1",
+      "server_port": 11080,
+      "version": "5"
+    }
+  ],
+  "route": {
+    "rules": [{{if .Direct}}
+      { "domain": {{domains "" .Direct}}, "action": "route", "outbound": "direct" },{{end}}
+      { "domain_suffix": {{domains "" .Suffixes}}, "action": "route", "outbound": "synlink" }
+    ],
+    "final": "direct"
+  }
+}

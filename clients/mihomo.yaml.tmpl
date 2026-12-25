@@ -1,0 +1,15 @@
+mixed-port: 17890
+allow-lan: false
+mode: rule
+
+proxies:
+  - name: Synlink
+    type: socks5
+    server: 127.0.0.1
+    port: 11080
+    udp: true
+
+rules:{{range .Direct}}
+  - DOMAIN,{{.}},DIRECT{{end}}{{range .Suffixes}}
+  - DOMAIN-SUFFIX,{{.}},Synlink{{end}}
+  - MATCH,DIRECT

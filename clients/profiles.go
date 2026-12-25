@@ -1,0 +1,92 @@
+// Package clients generates local proxy profiles. Only the VPN gateway's
+// resource policy can select traffic for the tunnel inside Synlink.
+package clients
+
+import (
+	"embed"
+	"encoding/json"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/template"
+
+	"golang.org/x/net/publicsuffix"
+)
+
+//go:embed *.tmpl
+var files embed.FS
+
+var profiles = template.Must(template.New("").Funcs(template.FuncMap{
+	"domains": func(prefix string, names []string) (string, error) {
+		values := make([]string, len(names))
+		for i, name := range names {
+			values[i] = prefix + name
+		}
+		b, err := json.Marshal(values)
+		return string(b), err
+	},
+}).ParseFS(files, "*.tmpl"))
+
+type rules struct {
+	Direct   []string // exact hosts, evaluated first
+	Suffixes []string
+}
+
+func rulesFor(server string) rules {
+	r := rules{Suffixes: []string{
+		// Journal databases and digital libraries.
+		"cnki.net", "wanfangdata.com.cn", "cqvip.com",
+		"ieeexplore.ieee.org", "dl.acm.org", "sciencedirect.com",
+		"link.springer.com", "onlinelibrary.wiley.com", "webofscience.com",
+		// Course platforms.
+		"chaoxing.com", "xueyinonline.com", "icourse163.org", "xuetangx.com", "zhihuishu.com",
+	}}
+	host := strings.ToLower(server)
+	if _, err := netip.ParseAddr(host); err == nil {
+		return r // IP destinations already go direct.
+	}
+	r.Direct = []string{host}
+	suffix, icann := publicsuffix.PublicSuffix(host)
+	if !icann || (suffix != "edu.cn" && suffix != "edu") {
+		return r
+	}
+	campus, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return r
+	}
+	for _, label := range []string{"auth", "authserver", "cas", "login", "sso"} {
+		if name := label + "." + campus; name != host {
+			r.Direct = append(r.Direct, name)
+		}
+	}
+	r.Suffixes = append([]string{campus}, r.Suffixes...)
+	return r
+}
+
+// Write replaces generated profiles without following existing file symlinks
+// or exposing partially rendered files to clients watching the directory.
+func Write(dir, server string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	r := rulesFor(server)
+	for _, profile := range profiles.Templates() {
+		f, err := os.CreateTemp(dir, ".profile-*")
+		if err != nil {
+			return err
+		}
+		err = profile.Execute(f, r)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err == nil {
+			err = os.Rename(f.Name(), filepath.Join(dir, strings.TrimSuffix(profile.Name(), ".tmpl")))
+		}
+		if err != nil {
+			os.Remove(f.Name())
+			return err
+		}
+	}
+	return nil
+}

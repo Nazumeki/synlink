@@ -1,0 +1,27 @@
+{
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "port": 17891,
+      "protocol": "socks",
+      "settings": { "auth": "noauth", "udp": true, "ip": "127.0.0.1" }
+    }
+  ],
+  "outbounds": [
+    { "tag": "direct", "protocol": "freedom" },
+    {
+      "tag": "synlink",
+      "protocol": "socks",
+      "settings": {
+        "servers": [{ "address": "127.0.0.1", "port": 11080 }]
+      }
+    }
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [{{if .Direct}}
+      { "type": "field", "domain": {{domains "full:" .Direct}}, "outboundTag": "direct" },{{end}}
+      { "type": "field", "domain": {{domains "domain:" .Suffixes}}, "outboundTag": "synlink" }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+/synlink
+/synlink.exe
+/synlink-profiles/

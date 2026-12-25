@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+case "$1" in
+    https://*) ;;
+    *) echo "Expected an HTTPS sign-in link" >&2; exit 1 ;;
+esac
+
+export DISPLAY=:1
+export XAUTHORITY=/home/browser/.Xauthority
+install -o browser -m 600 /root/.Xauthority "$XAUTHORITY"
+unset LD_LIBRARY_PATH
+exec runuser -u browser -- firefox-esr "$1"

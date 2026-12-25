@@ -1,0 +1,17 @@
+services:
+  mobile:
+    image: gogost/gost:3.2.6@sha256:1ae76fcd556aec335ff602a1828c1140c27d6243c7f02a89f41e177baa265faf
+    depends_on:
+      - vpn
+    command:
+      - -L
+      - "ss://aes-256-gcm:${SS_PASSWORD:?Set a unique random hexadecimal SS_PASSWORD in .env}@:8388"
+      - -F
+      - socks5://vpn:1080
+    ports:
+      - "${LAN_IP:?Set LAN_IP to the host private LAN address in .env}:18388:8388/tcp"
+    cap_drop:
+      - ALL
+    read_only: true
+    logging:
+      driver: none

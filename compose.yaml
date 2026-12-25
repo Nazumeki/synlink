@@ -1,0 +1,19 @@
+name: synlink
+
+services:
+  vpn:
+    image: ${VPN_IMAGE:-hagb/docker-easyconnect:7.6.7@sha256:40c411e71198111871ac281cee78ff0ae961139897674c7df8fa5eec0da78e80}
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    logging:
+      driver: local
+    environment:
+      USE_NOVNC: "1"
+      URLWIN: "1"
+      PASSWORD: ${VNC_PASSWORD:?Set a separate 8-character VNC_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:11080:1080"
+      - "127.0.0.1:18888:8888"

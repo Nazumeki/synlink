@@ -1,0 +1,4 @@
+[Rule]{{range .Direct}}
+DOMAIN,{{.}},DIRECT{{end}}{{range .Suffixes}}
+DOMAIN-SUFFIX,{{.}},PROXY{{end}}
+FINAL,DIRECT

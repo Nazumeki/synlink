@@ -1,0 +1,98 @@
+# Synlink
+
+English | [简体中文](README.zh-CN.md)
+
+Synlink turns an EasyConnect or aTrust VPN connection into local SOCKS5 and HTTP proxies. You can also connect a phone over Shadowsocks. The Go executable includes both VPN clients. Use the [Docker setup](docs/docker.md) if sign-in requires the vendor client.
+
+## Quick start
+
+Install Go 1.26 or newer. Choose the protocol listed in your VPN guide and replace `vpn.campus.example` with the gateway hostname. Run the command from the repository root. The default port is 443.
+
+```sh
+go run . easyconnect --server vpn.campus.example
+go run . atrust --server vpn.campus.example --port 8443
+```
+
+Check the displayed gateway and follow the prompts. For aTrust, select a sign-in method offered by your gateway. For CAS or OAuth2, open the displayed link in your browser and paste the callback URL into the terminal. Keep session links and terminal output private. Press Ctrl+C to disconnect.
+
+To build a standalone executable, run `go build .`. In the commands above, replace `go run .` with `.\synlink.exe` on Windows or `./synlink` on Linux and macOS. Run `go test ./...` to test locally without a campus account.
+
+Synlink checks gateway and tunnel certificates against the system trust store. Gateways with untrusted certificates or mismatched hostnames will fail to connect. EasyConnect uses a legacy TLS 1.1 and RC4 tunnel for protocol compatibility. Prefer a modern VPN protocol when your institution offers one.
+
+## Connect your apps
+
+| Proxy | Address |
+| --- | --- |
+| SOCKS5 | `127.0.0.1:11080` |
+| HTTP with CONNECT | `127.0.0.1:18888` |
+
+Synlink uses split routing. The gateway's IPv4 rules and aTrust domain rules select VPN traffic. Other destinations, including IPv6, connect directly. DNS lookups use gateway records and VPN DNS when available, then the system resolver. Both local proxy ports are accessible to other users on this computer.
+
+For **v2rayN**, Proxifier or a browser, add a SOCKS5 server at `127.0.0.1:11080` with no authentication. Enable proxy DNS where available so Synlink receives campus hostnames. Apps that support HTTP proxies can use `127.0.0.1:18888`.
+
+### Automatic client profiles
+
+After connecting, Synlink writes seven profiles to `./synlink-profiles/`. To generate them offline or for Docker, run this command with your gateway hostname.
+
+```sh
+go run . profiles --server vpn.zju.edu.cn
+```
+
+For this example, the profiles send `zju.edu.cn` and its subdomains to Synlink. The gateway and common campus sign-in hosts (`auth`, `authserver`, `cas`, `login`, `sso`) go direct first. Synlink infers the campus only for `.edu.cn` and `.edu` gateways.
+
+All profiles include [academic and course domains](clients/profiles.go) such as CNKI, Wanfang, VIP, ScienceDirect, Chaoxing and XuetangX. Other destinations, including literal IPs, go direct. Access still depends on your VPN policy and institution's subscriptions.
+
+Reload or reimport the profile when changing gateways. Synlink replaces generated files on each connection. Keep custom routes and any additional direct sign-in exceptions in a separate copy.
+
+### Desktop profiles
+
+| Client | How to start | Proxy for your apps |
+| --- | --- | --- |
+| Mihomo / Clash Verge Rev | Import `synlink-profiles/mihomo.yaml`, choose Rule mode and enable the system proxy | HTTP or SOCKS5 on `127.0.0.1:17890` |
+| V2Ray | `v2ray run -c synlink-profiles/v2ray.json` | SOCKS5 on `127.0.0.1:17891` |
+| sing-box | `sing-box run -c synlink-profiles/sing-box.json` | HTTP or SOCKS5 on `127.0.0.1:17892` |
+| Xray | `xray run -c synlink-profiles/xray.json` | SOCKS5 on `127.0.0.1:17893` |
+| Surge for Mac | Import `synlink-profiles/surge.conf` and choose Rule mode | Enable Surge's system proxy |
+
+Run `go test -count=1 -v ./internal/proxy -run TestClientProfiles` to check campus, academic, course and direct routing with the four client cores on your `PATH`. The test skips missing clients and uses temporary ports.
+
+### Phone clients
+
+On a trusted LAN, replace the example IP with your computer’s private IPv4 address. Restrict TCP and UDP port 18388 to your phone in the host firewall.
+
+```sh
+go run . easyconnect --server vpn.campus.example --mobile 192.168.1.20
+```
+
+The same flag works with `atrust`. In **Shadowrocket**, **v2rayNG** or another Shadowsocks client, scan the terminal QR code or import the [SIP002](https://shadowsocks.org/doc/sip002.html) `ss://` link. For manual setup, use the computer’s LAN address, port `18388`, cipher `aes-256-gcm` and the printed session password. Keep the QR code and link private. Import again after each restart.
+
+The link adds a server. Use the rules from `synlink-profiles/` separately.
+
+- **Shadowrocket** — select Synlink and load `shadowrocket.conf` in configuration mode.
+- **Quantumult X** — name your Shadowsocks server `Synlink` and merge the rules from `quantumult-x.conf` into `[filter_local]` before broader rules. Keep a single final rule.
+- **Stash or Mihomo on a phone** — in a private copy of `mihomo.yaml`, replace the entire `proxies` section as shown below. Update the LAN address and password.
+
+```yaml
+proxies:
+  - name: Synlink
+    type: ss
+    server: 192.168.1.20
+    port: 18388
+    cipher: aes-256-gcm
+    password: "REPLACE_WITH_SESSION_PASSWORD"
+    udp: true
+```
+
+## Other VPN protocols
+
+Check the [VPN guides](docs/campus-vpn.md) for examples of the services institutions offer. Use an issued [WireGuard](https://wiki.metacubex.one/en/config/proxies/wg/), [OpenVPN](https://wiki.metacubex.one/en/config/proxies/openvpn/) or IKEv2 profile directly in a compatible client. Browser-only WebVPN portals provide access through the portal itself.
+
+For compatible Cisco AnyConnect, Pulse or Array gateways on Linux, [OpenConnect](https://www.infradead.org/openconnect/protocols.html) and [ocproxy](https://manpages.debian.org/trixie/ocproxy/ocproxy.1.en.html) can expose a local SOCKS5 proxy. Set `--protocol` to `anyconnect`, `pulse` or `array` as appropriate.
+
+```sh
+openconnect --protocol=anyconnect --script-tun --script "ocproxy -D 11080" vpn.campus.example
+```
+
+## License
+
+Synlink is licensed under the [GNU AGPL v3](LICENSE). See [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) for third-party credits and license terms.

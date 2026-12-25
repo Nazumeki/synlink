@@ -1,0 +1,4 @@
+[filter_local]{{range .Direct}}
+host, {{.}}, direct{{end}}{{range .Suffixes}}
+host-suffix, {{.}}, Synlink{{end}}
+final, direct
