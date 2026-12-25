@@ -42,7 +42,7 @@ go run . profiles --server vpn.zju.edu.cn
 
 在这个示例中，配置会将 `zju.edu.cn` 及其子域名交给 Synlink。VPN 网关和常用的校内登录主机（`auth`、`authserver`、`cas`、`login`、`sso`）优先直连。仅当网关域名以 `.edu.cn` 或 `.edu` 结尾时，Synlink 才会推断学校域名。
 
-所有配置均包含知网、万方、维普、ScienceDirect、超星、学堂在线等[学术与学习平台](clients/profiles.go)。其余流量（包括直接访问 IP 地址的请求）直连。能否访问资源仍取决于 VPN 策略和学校的订阅权限。
+所有配置均包含知网、万方、ScienceDirect、PubScholar、国家智慧教育公共服务平台、学堂在线等[学术与学习平台](clients/profiles.go)。对于多个服务共用的域名，规则只匹配指定服务，例如百度学术的 `xueshu.baidu.com`。其余流量（包括直接访问 IP 地址的请求）直连。能否访问资源仍取决于 VPN 策略和学校的订阅权限。
 
 更换网关后，请在客户端重新加载或导入配置。每次连接都会覆盖生成的文件。如需添加网段或让其他登录页面直连，请在单独的副本中修改。
 

@@ -36,11 +36,15 @@ type rules struct {
 func rulesFor(server string) rules {
 	r := rules{Suffixes: []string{
 		// Journal databases and digital libraries.
-		"cnki.net", "wanfangdata.com.cn", "cqvip.com",
+		"cnki.net", "wanfangdata.com.cn", "cqvip.com", "duxiu.com",
+		"nstl.gov.cn", "pubscholar.cn", "ncpssd.cn", "nstrs.cn", "ckcest.cn", "nlc.cn",
+		"chinaxiv.org", "gooa.las.ac.cn", "coaj.cn", "sciopen.com",
+		"chinaip.cnipa.gov.cn", "cssci.nju.edu.cn", "xueshu.baidu.com",
 		"ieeexplore.ieee.org", "dl.acm.org", "sciencedirect.com",
 		"link.springer.com", "onlinelibrary.wiley.com", "webofscience.com",
 		// Course platforms.
-		"chaoxing.com", "xueyinonline.com", "icourse163.org", "xuetangx.com", "zhihuishu.com",
+		"smartedu.cn", "icourses.cn", "icourse163.org", "xuetangx.com",
+		"changjiang.yuketang.cn", "zhihuishu.com", "xueyinonline.com", "chaoxing.com", "le.ouchn.cn",
 	}}
 	host := strings.ToLower(server)
 	if _, err := netip.ParseAddr(host); err == nil {

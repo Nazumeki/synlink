@@ -42,7 +42,7 @@ go run . profiles --server vpn.zju.edu.cn
 
 For this example, the profiles send `zju.edu.cn` and its subdomains to Synlink. The gateway and common campus sign-in hosts (`auth`, `authserver`, `cas`, `login`, `sso`) go direct first. Synlink infers the campus only for `.edu.cn` and `.edu` gateways.
 
-All profiles include [academic and course domains](clients/profiles.go) such as CNKI, Wanfang, VIP, ScienceDirect, Chaoxing and XuetangX. Other destinations, including literal IPs, go direct. Access still depends on your VPN policy and institution's subscriptions.
+All profiles include [academic and course domains](clients/profiles.go) such as CNKI, Wanfang, ScienceDirect, PubScholar, Smart Education of China and XuetangX. On shared domains, rules target individual services such as `xueshu.baidu.com`. Other destinations, including literal IPs, go direct. Access still depends on your VPN policy and institution's subscriptions.
 
 Reload or reimport the profile when changing gateways. Synlink replaces generated files on each connection. Keep custom routes and any additional direct sign-in exceptions in a separate copy.
 

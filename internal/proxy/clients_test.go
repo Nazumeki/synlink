@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,11 +68,13 @@ func TestClientProfiles(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			defer origin.Close()
+			proxied := []string{
+				"library.campus.edu.cn", "cnki.net", "kns.cnki.net", "mooc.chaoxing.com",
+				"graduate.smartedu.cn", "xueshu.baidu.com", "gooa.las.ac.cn", "changjiang.yuketang.cn",
+			}
 			s := &Server{socks: listener(t), http: listener(t)}
 			startWithDial(t, s, func(ctx context.Context, network, addr string) (net.Conn, error) {
-				switch addr {
-				case "library.campus.edu.cn:80", "cnki.net:80", "kns.cnki.net:80", "mooc.chaoxing.com:80":
-				default:
+				if !slices.Contains(proxied, strings.TrimSuffix(addr, ":80")) {
 					return nil, fmt.Errorf("unexpected proxy destination %s", addr)
 				}
 				return (&net.Dialer{}).DialContext(ctx, network, origin.Listener.Addr().String())
@@ -97,11 +100,18 @@ func TestClientProfiles(t *testing.T) {
 				cmd.Process.Kill()
 				cmd.Wait()
 			}()
+			tr := &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "socks5", Host: addr.String()})}
+			defer tr.CloseIdleConnections()
+			client := &http.Client{Transport: tr, Timeout: 3 * time.Second}
+			// Some cores accept TCP before they are ready to route SOCKS requests.
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				conn, err := net.DialTimeout("tcp", addr.String(), 100*time.Millisecond)
+				res, err := client.Get(origin.URL)
 				if err == nil {
-					conn.Close()
+					res.Body.Close()
+					if res.StatusCode != http.StatusNoContent {
+						t.Fatalf("direct request returned %s", res.Status)
+					}
 					break
 				}
 				if time.Now().After(deadline) {
@@ -109,11 +119,12 @@ func TestClientProfiles(t *testing.T) {
 				}
 				time.Sleep(25 * time.Millisecond)
 			}
-			tr := &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "socks5", Host: addr.String()})}
-			defer tr.CloseIdleConnections()
-			client := &http.Client{Transport: tr, Timeout: 3 * time.Second}
 			gateway := strings.Replace(origin.URL, "127.0.0.1", "localhost", 1)
-			for _, target := range []string{"http://library.campus.edu.cn", "http://cnki.net", "http://kns.cnki.net", "http://mooc.chaoxing.com", gateway, origin.URL} {
+			targets := []string{gateway}
+			for _, host := range proxied {
+				targets = append(targets, "http://"+host)
+			}
+			for _, target := range targets {
 				res, err := client.Get(target)
 				if err != nil {
 					t.Fatal(err)
