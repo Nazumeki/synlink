@@ -1,4 +1,10 @@
-name: CI
+name: Test and package Synlink
+run-name: >-
+  ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+      && format('Package · {0} · Run #{1}', github.ref_name, github.run_number)
+      || github.event_name == 'pull_request'
+      && format('Test · PR #{0} · {1}', github.event.pull_request.number, github.event.pull_request.title)
+      || format('Test · {0} · {1}', github.ref_name, github.event.head_commit.message) }}
 
 on:
   pull_request:
@@ -10,64 +16,81 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  GO_VERSION: '1.26.x'
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    name: Test on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: Test (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    defaults:
-      run:
-        shell: bash
+        include:
+          - { platform: Linux, runner: ubuntu-24.04 }
+          - { platform: Windows, runner: windows-2025 }
+          - { platform: macOS, runner: macos-15 }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.x'
-      - run: go vet ./...
-      - name: Run regression tests
+          go-version: ${{ env.GO_VERSION }}
+          # Keep the test build cache separate from the concurrent tools job.
+          cache-dependency-path: |
+            go.mod
+            go.sum
+      - name: Run go vet
+        run: go vet ./...
+      - name: Run regression tests${{ matrix.platform == 'Linux' && ' with race detection' || '' }}
         run: |
           flags=()
           if [[ "$RUNNER_OS" == Linux ]]; then flags+=(-race); fi
           go test "${flags[@]}" -count=1 -timeout=3m ./...
-      - name: Build and generate profiles offline
+      - name: Build Synlink and verify offline profile generation
         run: |
-          go build -trimpath .
+          go build -o "$RUNNER_TEMP/synlink$(go env GOEXE)" .
+          cd "$RUNNER_TEMP"
           ./synlink profiles --server vpn.campus.edu.cn
-          test -s synlink-profiles/mihomo.yaml
+          for file in mihomo.yaml v2ray.json sing-box.json xray.json surge.conf shadowrocket.conf quantumult-x.conf; do
+            test -s "synlink-profiles/$file" || { echo "::error::Missing profile $file"; exit 1; }
+          done
 
   verify:
-    name: Check source, workflows, Compose and client profiles
+    name: Validation
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.x'
-      - name: Verify formatting and dependencies
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go.mod
+      - name: Check Go formatting and module integrity
         run: |
-          gofmt -l . > "$RUNNER_TEMP/gofmt.txt"
-          if [[ -s "$RUNNER_TEMP/gofmt.txt" ]]; then
-            cat "$RUNNER_TEMP/gofmt.txt"
-            exit 1
-          fi
+          gofmt -d . | tee "$RUNNER_TEMP/gofmt.diff"
+          test ! -s "$RUNNER_TEMP/gofmt.diff"
           go mod tidy -diff
           go mod verify
-      - name: Lint GitHub workflows
+      - name: Lint GitHub Actions workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - name: Validate both VPNs with and without mobile access
+      - name: Validate Docker Compose configurations
         env:
           VNC_PASSWORD: testonly
           LAN_IP: 192.0.2.1
@@ -77,8 +100,7 @@ jobs:
           docker compose -f compose.yaml -f compose.mobile.yaml config --quiet
           docker compose -f compose.yaml -f compose.atrust.yaml config --quiet
           docker compose -f compose.yaml -f compose.atrust.yaml -f compose.mobile.yaml config --quiet
-      - name: Test generated profiles with all four Linux client cores
-        shell: bash
+      - name: Download client binaries and verify checksums
         run: |
           clients="$RUNNER_TEMP/clients"
           mkdir "$clients"
@@ -102,43 +124,63 @@ jobs:
           tar -xzf sing-box-*.tar.gz --strip-components=1 --wildcards '*/sing-box'
           unzip -q Xray-linux-64.zip xray
           chmod +x mihomo v2ray sing-box xray
-          cd "$GITHUB_WORKSPACE"
-          PATH="$clients:$PATH" go test -count=1 -v -run '^TestClientProfiles$' ./internal/proxy
+          echo "$clients" >> "$GITHUB_PATH"
+      - name: Test routing with Mihomo, V2Ray, sing-box and Xray
+        run: |
+          for core in mihomo v2ray sing-box xray; do
+            test "$(command -v "$core")" = "$RUNNER_TEMP/clients/$core"
+          done
+          go test -count=1 -timeout=90s -v -run '^TestClientProfiles$' ./internal/proxy
 
-  package:
-    name: Package ${{ matrix.os }}/${{ matrix.arch }}
+  # Let GitHub append the target to the job ID only when the matrix runs.
+  Package:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     needs: [test, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        os: [linux, windows, darwin]
-        arch: [amd64, arm64]
+        platform: [Linux, Windows, macOS]
+        arch: [AMD64, ARM64]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.x'
-      - name: Cross-compile and package
+          go-version: ${{ env.GO_VERSION }}
+          # Cross-builds target six different platforms on identical Linux hosts.
+          cache: false
+      - name: Build Synlink and verify the archive
         env:
-          GOOS: ${{ matrix.os }}
-          GOARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
           CGO_ENABLED: '0'
         run: |
+          platform="${PLATFORM,,}"
+          export GOOS="${platform/macos/darwin}" GOARCH="${ARCH,,}"
           binary="synlink$(go env GOEXE)"
           go build -trimpath -ldflags="-s -w" -o "$binary" .
           sha256sum "$binary" > SHA256SUMS
-          mkdir dist
-          output="dist/synlink-$GOOS-$GOARCH"
+          mkdir dist unpacked
+          output="dist/synlink-$platform-$GOARCH"
           if [[ "$GOOS" == windows ]]; then
             zip "$output.zip" "$binary" SHA256SUMS LICENSE THIRD-PARTY-NOTICES
+            unzip -q "$output.zip" -d unpacked
           else
             tar -czf "$output.tar.gz" "$binary" SHA256SUMS LICENSE THIRD-PARTY-NOTICES
+            tar -xzf "$output.tar.gz" -C unpacked
+            test -x "unpacked/$binary"
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          cd unpacked
+          test -s LICENSE
+          test -s THIRD-PARTY-NOTICES
+          sha256sum --check SHA256SUMS
+      - name: Upload ${{ matrix.platform }} ${{ matrix.arch }} archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/*
           archive: false

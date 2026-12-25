@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip/header"
@@ -638,105 +639,87 @@ func TestHeartbeatTimeoutClosesTunnelConnection(t *testing.T) {
 	}
 }
 
-func TestHeartbeatWaitsForFirstInterval(t *testing.T) {
-	transport := &trackingNetConn{closed: make(chan struct{})}
-	written := make(chan struct{}, 1)
+func heartbeatTestConn() (*l3TunnelConn, <-chan []byte) {
+	frames := make(chan []byte, 2)
 	conn := &l3TunnelConn{
-		tlsConn:            tls.Client(transport, &tls.Config{InsecureSkipVerify: true}),
-		closeCh:            make(chan struct{}),
-		conntrackMgr:       newConntrackMgr(),
-		heartbeatInterval:  50 * time.Millisecond,
-		heartbeatMissLimit: 2,
-		writeFrameHook: func([]byte) error {
-			written <- struct{}{}
+		closeCh:      make(chan struct{}),
+		conntrackMgr: newConntrackMgr(),
+		writeFrameHook: func(frame []byte) error {
+			frames <- bytes.Clone(frame)
 			return nil
 		},
 	}
-	go conn.heartbeatLoop()
-	select {
-	case <-written:
-		t.Fatal("heartbeat was sent before the first interval")
-	case <-time.After(15 * time.Millisecond):
-	}
-	select {
-	case <-written:
-	case <-time.After(time.Second):
-		t.Fatal("heartbeat was not sent after the first interval")
-	}
-	_ = conn.Close()
+	return conn, frames
+}
+
+func TestHeartbeatWaitsForFirstInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, frames := heartbeatTestConn()
+		defer close(conn.closeCh)
+		go conn.heartbeatLoop()
+		synctest.Wait()
+
+		time.Sleep(defaultHeartbeatInterval - time.Nanosecond)
+		synctest.Wait()
+		if len(frames) != 0 {
+			t.Fatal("heartbeat was sent before the first interval")
+		}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		if writes := len(frames); writes != 1 {
+			t.Fatalf("first interval sent %d heartbeats, want 1", writes)
+		}
+	})
 }
 
 func TestHeartbeatSuccessfulCommandWriteSuppressesProbe(t *testing.T) {
-	transport := &trackingNetConn{closed: make(chan struct{})}
-	written := make(chan []byte, 2)
-	conn := &l3TunnelConn{
-		tlsConn:            tls.Client(transport, &tls.Config{InsecureSkipVerify: true}),
-		closeCh:            make(chan struct{}),
-		conntrackMgr:       newConntrackMgr(),
-		heartbeatInterval:  40 * time.Millisecond,
-		heartbeatMissLimit: 2,
-		writeFrameHook: func(frame []byte) error {
-			written <- append([]byte(nil), frame...)
-			return nil
-		},
-	}
-	atomic.StoreInt32(&conn.heartbeatMisses, 1)
-	if err := conn.writeFrame([]byte{l3Version, cmdDataReq}); err != nil {
-		t.Fatal(err)
-	}
-	<-written
-	go conn.heartbeatLoop()
-
-	time.Sleep(60 * time.Millisecond)
-	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
-		t.Fatalf("heartbeat misses = %d, want command activity to clear misses", misses)
-	}
-	select {
-	case frame := <-written:
-		t.Fatalf("heartbeat sent despite command activity: % X", frame)
-	default:
-	}
-	_ = conn.Close()
+	synctest.Test(t, func(t *testing.T) {
+		conn, frames := heartbeatTestConn()
+		conn.heartbeatMisses = 1
+		defer close(conn.closeCh)
+		if err := conn.writeFrame([]byte{l3Version, cmdDataReq}); err != nil {
+			t.Fatal(err)
+		}
+		go conn.heartbeatLoop()
+		synctest.Wait()
+		time.Sleep(defaultHeartbeatInterval)
+		synctest.Wait()
+		if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
+			t.Fatalf("heartbeat misses = %d, want command activity to clear misses", misses)
+		}
+		if writes := len(frames); writes != 1 {
+			t.Fatalf("got %d writes, want only the command", writes)
+		}
+	})
 }
 
 func TestSuccessfulHeartbeatWriteClearsMissesOnNextTick(t *testing.T) {
-	transport := &trackingNetConn{closed: make(chan struct{})}
-	written := make(chan []byte, 2)
-	conn := &l3TunnelConn{
-		tlsConn:            tls.Client(transport, &tls.Config{InsecureSkipVerify: true}),
-		closeCh:            make(chan struct{}),
-		conntrackMgr:       newConntrackMgr(),
-		heartbeatInterval:  30 * time.Millisecond,
-		heartbeatMissLimit: 2,
-		writeFrameHook: func(frame []byte) error {
-			written <- append([]byte(nil), frame...)
-			return nil
-		},
-	}
-	go conn.heartbeatLoop()
-
-	select {
-	case frame := <-written:
-		if !bytes.Equal(frame, []byte{l3Version, cmdHeartbeatReq, 0x00, 0x00}) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, frames := heartbeatTestConn()
+		defer close(conn.closeCh)
+		go conn.heartbeatLoop()
+		synctest.Wait()
+		time.Sleep(defaultHeartbeatInterval)
+		synctest.Wait()
+		if len(frames) != 1 {
+			t.Fatalf("first idle tick sent %d frames, want one heartbeat", len(frames))
+		}
+		if frame := <-frames; !bytes.Equal(frame, []byte{l3Version, cmdHeartbeatReq, 0, 0}) {
 			t.Fatalf("first idle frame = % X, want heartbeat", frame)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("idle heartbeat was not sent")
-	}
-	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 1 {
-		t.Fatalf("misses after heartbeat = %d, want 1", misses)
-	}
+		if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 1 {
+			t.Fatalf("misses after heartbeat = %d, want 1", misses)
+		}
 
-	time.Sleep(45 * time.Millisecond)
-	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
-		t.Fatalf("misses after successful heartbeat activity = %d, want 0", misses)
-	}
-	select {
-	case frame := <-written:
-		t.Fatalf("next tick sent a heartbeat instead of consuming hasWrite: % X", frame)
-	default:
-	}
-	_ = conn.Close()
+		time.Sleep(defaultHeartbeatInterval)
+		synctest.Wait()
+		if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
+			t.Fatalf("misses after successful heartbeat activity = %d, want 0", misses)
+		}
+		if len(frames) != 0 {
+			t.Fatal("next tick sent another heartbeat")
+		}
+	})
 }
 
 func TestFailedCommandWriteDoesNotSetHeartbeatActivity(t *testing.T) {
