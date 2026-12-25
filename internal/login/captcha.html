@@ -254,7 +254,7 @@ function submitClicks() {
 
   var xhr = new XMLHttpRequest();
   xhr.open('POST', '/submit', true);
-  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+  xhr.setRequestHeader('Content-Type', 'application/json');
   xhr.onload = function() {
     if (xhr.status === 200) {
       imgWrap.style.display = 'none';
@@ -274,7 +274,7 @@ function submitClicks() {
     renderStatus();
     alert(tr('networkError'));
   };
-  xhr.send('code=' + encodeURIComponent(payload));
+  xhr.send(payload);
   return false;
 }
 

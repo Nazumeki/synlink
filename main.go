@@ -11,11 +11,11 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
-	"strconv"
 	"syscall"
 
 	"synlink/clients"
 	"synlink/internal/gvisor"
+	"synlink/internal/login"
 	"synlink/internal/proxy"
 	"synlink/internal/route"
 )
@@ -25,8 +25,6 @@ type options struct {
 	port           int
 	mobile         netip.Addr
 }
-
-func (o options) address() string { return net.JoinHostPort(o.host, strconv.Itoa(o.port)) }
 
 var hostname = regexp.MustCompile(`(?i)^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
@@ -99,23 +97,22 @@ func run(o options) error {
 		return fmt.Errorf("cannot open proxy listeners: %w", err)
 	}
 	defer listeners.Close()
-	fmt.Printf("Connecting to %s using %s\n", o.address(), o.protocol)
-	vpn, err := connect(o)
+	vpn, err := login.Connect(o.protocol, o.host, o.port)
 	if err != nil {
 		return err
 	}
 	defer vpn.Close()
 	ip, err := vpn.IP()
 	if err != nil {
-		return gatewayError("read VPN address", err)
+		return login.GatewayError("read VPN address", err)
 	}
 	conn, err := vpn.NewL3Conn()
 	if err != nil {
-		return gatewayError("open VPN tunnel", err)
+		return login.GatewayError("open VPN tunnel", err)
 	}
 	stack, err := gvisor.New(ip, conn)
 	if err != nil {
-		return gatewayError("open VPN tunnel", err)
+		return login.GatewayError("open VPN tunnel", err)
 	}
 	defer stack.Close()
 	if updater, ok := vpn.(interface{ SetIPUpdateHandler(func(net.IP) error) }); ok {

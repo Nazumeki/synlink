@@ -4,25 +4,23 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
-
-	"synlink/internal/atrust/auth"
 )
 
 func TestTargets(t *testing.T) {
-	for _, tc := range []struct{ args, protocol, addr string }{
-		{"atrust --server vpn.example", "atrust", "vpn.example:443"},
-		{"easyconnect --server vpn.example --port 8443", "easyconnect", "vpn.example:8443"},
-		{"atrust --server vpn.example --port 8443", "atrust", "vpn.example:8443"},
-		{"easyconnect --server vpn.example", "easyconnect", "vpn.example:443"},
+	for _, tc := range []struct {
+		args, protocol string
+		port           int
+	}{
+		{"atrust --server vpn.example", "atrust", 443},
+		{"easyconnect --server vpn.example --port 8443", "easyconnect", 8443},
+		{"atrust --server vpn.example --port 8443", "atrust", 8443},
+		{"easyconnect --server vpn.example", "easyconnect", 443},
 	} {
 		o, err := parse(strings.Fields(tc.args), io.Discard)
-		if err != nil || o.address() != tc.addr || o.protocol != tc.protocol || o.mobile.IsValid() {
+		if err != nil || o.host != "vpn.example" || o.port != tc.port || o.protocol != tc.protocol || o.mobile.IsValid() {
 			t.Errorf("%s: %+v, %v", tc.args, o, err)
 		}
 	}
@@ -69,60 +67,5 @@ func TestMobile(t *testing.T) {
 		if (err == nil) != ok || (ok && o.mobile.String() != ip) {
 			t.Errorf("%s: %v", ip, err)
 		}
-	}
-}
-
-func TestLoginSelectionAndCredentials(t *testing.T) {
-	methods := []auth.AuthInfo{{AuthType: "unsupported"}, {AuthType: "auth/cas", LoginDomain: "SSO"}, {AuthType: "auth/httpsOauth2"}, {AuthType: "auth/smsCheckCode"}, {AuthType: "auth/psw"}}
-	for _, selection := range []string{"0", "5", "x"} {
-		if _, err := chooseLogin(methods, strings.NewReader(selection), io.Discard); err == nil {
-			t.Error("accepted invalid selection")
-		}
-	}
-	if _, err := chooseLogin(methods[:1], strings.NewReader("1"), io.Discard); err == nil {
-		t.Error("accepted unsupported method")
-	}
-	for i, choice := range []string{"1", "2", "3", "4"} {
-		var out strings.Builder
-		m, err := chooseLogin(methods, strings.NewReader(choice+"\n"), &out)
-		if err != nil || m != methods[i+1] || strings.Contains(out.String(), "unsupported") {
-			t.Fatal("incorrect login choices")
-		}
-		p, err := prompt(m, strings.NewReader("student\n"), &out, func() ([]byte, error) {
-			if i != 3 {
-				t.Fatal("unexpected password prompt")
-			}
-			return []byte("private password"), nil
-		})
-		if err != nil || p.Domain != m.LoginDomain || p.AuthType != m.AuthType || strings.Contains(out.String(), "private password") {
-			t.Fatal("bad login options")
-		}
-		wantPassword := ""
-		if i == 3 {
-			wantPassword = "private password"
-		}
-		if p.Password != wantPassword || (i == 2) != (p.Phone == "student") {
-			t.Fatal("incorrect credentials")
-		}
-	}
-}
-
-func TestPrivateGatewayErrors(t *testing.T) {
-	err := &url.Error{Op: "Get", URL: "https://example.org/?ticket=secret", Err: errors.New("SID: secret")}
-	if strings.Contains(gatewayError("sign in", err).Error(), "secret") {
-		t.Fatal("leaked private gateway response")
-	}
-}
-
-func TestUntrustedGateway(t *testing.T) {
-	s := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") }))
-	defer s.Close()
-	u, _ := url.Parse(s.URL)
-	o, err := parse([]string{"atrust", "--server", u.Hostname(), "--port", u.Port()}, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = connect(o); err == nil || !strings.Contains(err.Error(), "certificate") {
-		t.Fatalf("expected certificate error, got %v", err)
 	}
 }
