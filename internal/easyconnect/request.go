@@ -139,7 +139,7 @@ func (c *Client) verifyCode(sms bool) error {
 		}
 		label, path, field = "SMS", "/por/login_sms1.csp?apiversion=1", "svpn_inputsms"
 	}
-	code, err := c.prompt(fmt.Sprintf("Please enter your %s code: ", label))
+	code, err := c.prompt(label)
 	if err != nil {
 		return err
 	}

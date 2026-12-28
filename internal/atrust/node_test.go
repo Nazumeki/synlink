@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseResourceSeparatesWANAndLANNodes(t *testing.T) {
-	client := NewClient(nil)
+	client := NewClient(t.Context(), nil)
 	client.serverAddress = "vpn.example.com"
 	resource := []byte(`{
 		"data": {
@@ -57,7 +57,7 @@ func TestProbeStopsOnClientClose(t *testing.T) {
 	}
 	defer listener.Close()
 	listener.SetDeadline(time.Now().Add(3 * time.Second))
-	c := NewClient(&net.Dialer{})
+	c := NewClient(t.Context(), &net.Dialer{})
 	defer c.Close()
 	done := make(chan time.Duration, 1)
 	go func() { done <- c.probeNode(listener.Addr().String()) }()

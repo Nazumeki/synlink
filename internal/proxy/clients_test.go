@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"synlink/clients"
+	"synlink/internal/profiles"
 )
 
 // Mixed, SOCKS and Shadowsocks listeners can bind both transports on one port.
@@ -43,7 +43,7 @@ func listenTCPWithFreeUDPPort(t *testing.T) net.Listener {
 // Exercise generated profiles with whichever client cores are on PATH.
 func TestClientProfiles(t *testing.T) {
 	dir := t.TempDir()
-	if err := clients.Write(dir, "vpn.campus.edu.cn"); err != nil {
+	if err := profiles.Write(dir, "vpn.campus.edu.cn"); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

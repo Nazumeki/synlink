@@ -20,7 +20,7 @@ func TestTargets(t *testing.T) {
 		{"easyconnect --server vpn.example", "easyconnect", 443},
 	} {
 		o, err := parse(strings.Fields(tc.args), io.Discard)
-		if err != nil || o.host != "vpn.example" || o.port != tc.port || o.protocol != tc.protocol || o.mobile.IsValid() {
+		if err != nil || o.Host != "vpn.example" || o.Port != tc.port || o.Protocol != tc.protocol || o.Mobile.IsValid() {
 			t.Errorf("%s: %+v, %v", tc.args, o, err)
 		}
 	}
@@ -64,7 +64,7 @@ func TestOfflineProfiles(t *testing.T) {
 func TestMobile(t *testing.T) {
 	for ip, ok := range map[string]bool{"10.0.0.1": true, "172.16.0.1": true, "192.168.1.3": true, "127.0.0.1": false, "0.0.0.0": false, "8.8.8.8": false, "172.32.0.1": false, "fd00::1": false, "::ffff:192.168.1.1": false} {
 		o, err := parse([]string{"atrust", "--server", "vpn.example", "--mobile", ip}, io.Discard)
-		if (err == nil) != ok || (ok && o.mobile.String() != ip) {
+		if (err == nil) != ok || (ok && o.Mobile.String() != ip) {
 			t.Errorf("%s: %v", ip, err)
 		}
 	}

@@ -51,8 +51,8 @@ type Client struct {
 	closeOnce       sync.Once
 }
 
-func NewClient(options Options) *Client {
-	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
+func NewClient(ctx context.Context, options Options) *Client {
+	lifecycleCtx, lifecycleCancel := context.WithCancel(ctx)
 	c := &Client{prompt: options.Prompt, captcha: options.Captcha,
 		server:          options.Server,
 		username:        options.Username,
@@ -97,13 +97,12 @@ func (c *Client) Setup() error {
 	if c.underlayDialer == nil {
 		return errors.New("underlay dialer is required")
 	}
-	if err := c.requestTwfID(); err != nil {
+	err := c.requestTwfID()
+	c.password = ""
+	if err != nil {
 		return err
 	}
-
-	c.password = ""
-	err := c.requestToken()
-	if err != nil {
+	if err := c.requestToken(); err != nil {
 		return err
 	}
 
@@ -120,7 +119,11 @@ func (c *Client) Setup() error {
 
 	// Error may occur if we request too fast
 	if time.Since(startTime) < time.Second {
-		time.Sleep(time.Second - time.Since(startTime))
+		select {
+		case <-c.lifecycleCtx.Done():
+			return c.lifecycleCtx.Err()
+		case <-time.After(time.Second - time.Since(startTime)):
+		}
 	}
 
 	// Finally, use the token to get client IP

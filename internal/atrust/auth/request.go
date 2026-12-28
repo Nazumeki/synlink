@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,7 +34,7 @@ func (s *Session) request(path string, query url.Values, payload, result any) er
 		contentType = "application/json;charset=utf-8"
 		body = bytes.NewReader(encoded)
 	}
-	req, err := http.NewRequest(method, s.baseURL+path+"?"+sharedParams(query).Encode(), body)
+	req, err := http.NewRequestWithContext(s.ctx, method, s.baseURL+path+"?"+sharedParams(query).Encode(), body)
 	if err != nil {
 		return err
 	}
@@ -65,7 +66,7 @@ func (s *Session) request(path string, query url.Values, payload, result any) er
 }
 
 func (s *Session) ServerVersionInfo() (ServerVersionInfo, error) {
-	req, err := http.NewRequest(http.MethodGet, s.baseURL+"/public/manifest", nil)
+	req, err := http.NewRequestWithContext(s.ctx, http.MethodGet, s.baseURL+"/public/manifest", nil)
 	if err != nil {
 		return ServerVersionInfo{}, err
 	}
@@ -85,6 +86,8 @@ func (s *Session) ServerVersionInfo() (ServerVersionInfo, error) {
 	return ParseServerVersionInfo(body)
 }
 
+var errSessionRejected = errors.New("gateway rejected the session")
+
 func (s *Session) authConfig(mod, needTicket bool) (int, []AuthInfo, error) {
 	params := sharedParams(nil)
 	if mod {
@@ -95,7 +98,7 @@ func (s *Session) authConfig(mod, needTicket bool) (int, []AuthInfo, error) {
 	}
 
 	u := s.baseURL + "/passport/v1/public/authConfig"
-	req, err := http.NewRequest("GET", u+"?"+params.Encode(), nil)
+	req, err := http.NewRequestWithContext(s.ctx, http.MethodGet, u+"?"+params.Encode(), nil)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -111,6 +114,9 @@ func (s *Session) authConfig(mod, needTicket bool) (int, []AuthInfo, error) {
 	}
 
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return 0, nil, errSessionRejected
+	}
 	if resp.StatusCode != http.StatusOK {
 		return 0, nil, fmt.Errorf("authConfig returned HTTP status %d", resp.StatusCode)
 	}
@@ -193,7 +199,7 @@ func (s *Session) performAntiMITMRequest(data antiMITMAttackData, csrfToken stri
 		params.Set("mobileId", s.deviceID)
 	}
 	u := s.baseURL + "/controller/v1/public/antiMITMRequest"
-	req, err := http.NewRequest(http.MethodPost, u+"?"+params.Encode(), bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(s.ctx, http.MethodPost, u+"?"+params.Encode(), bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -314,7 +320,7 @@ func (s *Session) checkCode() ([]byte, error) {
 	params := sharedParams(url.Values{
 		"rnd": {strconv.FormatInt(time.Now().UnixMilli(), 10)},
 	})
-	req, err := http.NewRequest("GET", u+"?"+params.Encode(), nil)
+	req, err := http.NewRequestWithContext(s.ctx, http.MethodGet, u+"?"+params.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -334,21 +340,12 @@ func (s *Session) checkCode() ([]byte, error) {
 
 func parsePortalTicketFromRedirect(redirectLocation, baseHost string) (string, error) {
 	redirectURL, err := url.Parse(redirectLocation)
-	if err != nil {
-		return "", err
+	if err != nil || !portalURL(redirectURL, baseHost, "/portal/shortcut.html") {
+		return "", errors.New("invalid portal redirect")
 	}
-	if redirectURL.Scheme != "https" {
-		return "", fmt.Errorf("invalid redirect url: scheme not https")
-	}
-	if redirectURL.Host != baseHost {
-		return "", fmt.Errorf("invalid redirect url: host not match")
-	}
-	if redirectURL.Path != "/portal/shortcut.html" {
-		return "", fmt.Errorf("invalid redirect url: path not match")
-	}
-	queries := redirectURL.Query()
-	if queries.Get("data") == "" {
-		return "", fmt.Errorf("invalid redirect url: data not found")
+	queries, err := url.ParseQuery(redirectURL.RawQuery)
+	if err != nil || len(queries["data"]) != 1 || queries.Get("data") == "" {
+		return "", errors.New("invalid portal redirect data")
 	}
 
 	var tk struct {

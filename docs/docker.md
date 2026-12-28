@@ -16,7 +16,7 @@ Copy [`.env.example`](../.env.example) to `.env` in the repository root. Set `VN
 docker compose up -d
 ```
 
-**aTrust** opens sign-in links in Firefox inside the container.
+**aTrust** opens sign-in links in Firefox inside the container. Run this command from the repository root to build the image from [`docker/atrust/`](../docker/atrust/) and start the client.
 
 ```sh
 docker compose -f compose.yaml -f compose.atrust.yaml up -d --build

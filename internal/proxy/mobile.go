@@ -10,29 +10,21 @@ import (
 	"github.com/shadowsocks/go-shadowsocks2/socks"
 )
 
-func (s *Server) serveTCP(ctx context.Context, dial DialFunc) error {
-	for {
-		conn, err := s.mobile.Accept()
-		if err != nil {
-			return err
-		}
-		go func() {
-			defer conn.Close()
-			conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-			peer := s.cipher.StreamConn(conn)
-			addr, err := socks.ReadAddr(peer)
-			if err != nil {
-				return
-			}
-			conn.SetReadDeadline(time.Time{})
-			target, err := dial(ctx, "tcp", addr.String())
-			if err != nil {
-				return
-			}
-			defer target.Close()
-			relay(ctx, peer, peer, target)
-		}()
+func (s *Server) mobileTCP(ctx context.Context, conn net.Conn, dial DialFunc) {
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	peer := s.cipher.StreamConn(conn)
+	addr, err := socks.ReadAddr(peer)
+	if err != nil {
+		return
 	}
+	conn.SetReadDeadline(time.Time{})
+	target, err := dial(ctx, "tcp", addr.String())
+	if err != nil {
+		return
+	}
+	defer target.Close()
+	relay(ctx, peer, peer, target)
 }
 
 type flow struct{ peer, target string }

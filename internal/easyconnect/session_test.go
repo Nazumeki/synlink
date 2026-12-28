@@ -22,7 +22,7 @@ func TestMalformedGateway(t *testing.T) {
 		io.WriteString(w, "<Auth><TwfID>secret</TwfID></Auth>")
 	}))
 	defer server.Close()
-	c := NewClient(Options{Server: strings.TrimPrefix(server.URL, "https://"), UnderlayDialer: &net.Dialer{}})
+	c := NewClient(t.Context(), Options{Server: strings.TrimPrefix(server.URL, "https://"), UnderlayDialer: &net.Dialer{}})
 	defer c.Close()
 	c.httpClient = server.Client()
 	if err := c.Setup(); err == nil || strings.Contains(err.Error(), "secret") {
@@ -87,7 +87,7 @@ func TestPasswordLogin(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	c := NewClient(Options{Server: strings.TrimPrefix(server.URL, "https://"), Username: "student", Password: "sample", UnderlayDialer: &net.Dialer{}})
+	c := NewClient(t.Context(), Options{Server: strings.TrimPrefix(server.URL, "https://"), Username: "student", Password: "sample", UnderlayDialer: &net.Dialer{}})
 	defer c.Close()
 	c.httpClient = server.Client()
 	if err := c.requestTwfID(); err != nil || c.twfID != "second" {

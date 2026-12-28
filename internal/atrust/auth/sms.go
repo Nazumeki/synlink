@@ -5,8 +5,6 @@ import (
 	"net/url"
 )
 
-const smsPrompt = "Please enter the SMS verification code: "
-
 func smsUsername(phone, domain string) string { return phone + "@" + domain }
 
 func (s *Session) loginAuthSmsCheckCode(phone, domain string) error {
@@ -16,7 +14,7 @@ func (s *Session) loginAuthSmsCheckCode(phone, domain string) error {
 	}); err != nil {
 		return err
 	}
-	code, err := s.Prompt(smsPrompt)
+	code, err := s.Prompt("SMS")
 	if err != nil {
 		return err
 	}
@@ -34,7 +32,7 @@ func (s *Session) completeCustomSMS() (authStep, error) {
 	if err != nil {
 		return authStep{}, err
 	}
-	code, err := s.Prompt(smsPrompt)
+	code, err := s.Prompt("SMS")
 	if err != nil {
 		return authStep{}, err
 	}
@@ -74,7 +72,7 @@ func (s *Session) completeSMS(step authStep) (authStep, error) {
 			return authStep{}, err
 		}
 	}
-	code, err := s.Prompt(smsPrompt)
+	code, err := s.Prompt("SMS")
 	if err != nil {
 		return authStep{}, err
 	}

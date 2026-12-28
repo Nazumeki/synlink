@@ -4,7 +4,21 @@ English | [简体中文](README.zh-CN.md)
 
 Synlink turns an EasyConnect or aTrust VPN connection into local SOCKS5 and HTTP proxies. You can also connect a phone over Shadowsocks. The Go executable includes both VPN clients. Use the [Docker setup](docs/docker.md) if sign-in requires the vendor client.
 
-## Quick start
+## Desktop and mobile app
+
+The Flutter app runs on Windows, macOS, Linux, Android and iOS. See the [app guide](gui/README.md) for setup and build instructions.
+
+Select the protocol, enter your gateway hostname and port, then choose **Connect**. After signing in, copy a proxy address into your browser or proxy client. You can also export a routing file from **Profiles** before connecting.
+
+Use the globe between **Profiles** and **Settings** to switch between English and Simplified Chinese.
+
+After an OAuth or CAS login, the app remembers the provider and saves a reusable session when the gateway permits it. Open **Settings** → **Saved sign-ins** to review or remove entries. [Learn how sign-ins are stored](gui/README.md#saved-sign-ins).
+
+![Synlink in English on Windows in light mode and Simplified Chinese on Android in dark mode](docs/gui.webp)
+
+Synlink provides local proxies to apps you configure. On mobile, keep Synlink running. The operating system can suspend background sessions.
+
+## Command line
 
 Install Go 1.26 or newer. Choose the protocol listed in your VPN guide and replace `vpn.campus.example` with the gateway hostname. Run the command from the repository root. The default port is 443.
 
@@ -17,7 +31,7 @@ Check the displayed gateway and follow the prompts. For aTrust, select a sign-in
 
 To build a standalone executable, run `go build .`. In the commands above, replace `go run .` with `.\synlink.exe` on Windows or `./synlink` on Linux and macOS. Run `go test ./...` to test locally without a campus account.
 
-For prebuilt binaries, open **Actions → Test and package Synlink → Run workflow** on GitHub. Manual runs and pushes of `v*` tags produce downloadable archives for Windows, Linux and macOS on AMD64 and ARM64 after all checks pass. Choose the archive for your platform, such as `synlink-macos-arm64.tar.gz` for Apple silicon. Each archive includes `SHA256SUMS` for the executable, the license and third-party notices.
+For prebuilt command-line binaries, open **Actions → Test and package Synlink → Run workflow** on GitHub. Manual runs and pushes of `v*` tags produce downloadable archives for Windows, Linux and macOS on AMD64 and ARM64 after all checks pass. Choose the archive for your platform, such as `synlink-macos-arm64.tar.gz` for Apple silicon. Each archive includes `SHA256SUMS` for the executable, the license and third-party notices.
 
 Synlink checks gateway and tunnel certificates against the system trust store. Gateways with untrusted certificates or mismatched hostnames will fail to connect. EasyConnect uses a legacy TLS 1.1 and RC4 tunnel for protocol compatibility. Prefer a modern VPN protocol when your institution offers one.
 
@@ -34,7 +48,7 @@ For **v2rayN**, Proxifier or a browser, add a SOCKS5 server at `127.0.0.1:11080`
 
 ### Automatic client profiles
 
-After connecting, Synlink writes seven profiles to `./synlink-profiles/`. To generate them offline or for Docker, run this command with your gateway hostname.
+In the app, **Profiles** saves a file to a location you choose, even before sign-in. The command-line client writes seven profiles to `./synlink-profiles/` after connecting. To generate them offline or for Docker, run this command with your gateway hostname.
 
 ```sh
 go run . profiles --server vpn.zju.edu.cn
@@ -42,9 +56,9 @@ go run . profiles --server vpn.zju.edu.cn
 
 For this example, the profiles send `zju.edu.cn` and its subdomains to Synlink. The gateway and common campus sign-in hosts (`auth`, `authserver`, `cas`, `login`, `sso`) go direct first. Synlink infers the campus only for `.edu.cn` and `.edu` gateways.
 
-All profiles include [academic and course domains](clients/profiles.go) such as CNKI, Wanfang, ScienceDirect, PubScholar, Smart Education of China and XuetangX. On shared domains, rules target individual services such as `xueshu.baidu.com`. Other destinations, including literal IPs, go direct. Access still depends on your VPN policy and institution's subscriptions.
+All seven [profile templates](internal/profiles/) use the same [list of academic and course domains](internal/profiles/profiles.go), including CNKI, Wanfang, ScienceDirect, PubScholar, Smart Education of China and XuetangX. On shared domains, rules target individual services such as `xueshu.baidu.com`. Other destinations, including literal IPs, go direct. Access still depends on your VPN policy and institution's subscriptions.
 
-Reload or reimport the profile when changing gateways. Synlink replaces generated files on each connection. Keep custom routes and any additional direct sign-in exceptions in a separate copy.
+Reload or reimport the profile when changing gateways. The command-line client replaces generated files on each connection. Keep custom routes and any additional direct sign-in exceptions in a separate copy.
 
 ### Desktop profiles
 

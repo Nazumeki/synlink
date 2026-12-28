@@ -67,17 +67,34 @@ func (s *Server) listenMobile(addr netip.AddrPort) error {
 	return err
 }
 
-func (s *Server) printEndpoints(output io.Writer) {
-	fmt.Fprintf(output, "SOCKS5 %s\nHTTP %s\n", s.socks.Addr(), s.http.Addr())
+type Endpoints struct {
+	SOCKS5   string `json:"socks5"`
+	HTTP     string `json:"http"`
+	Mobile   string `json:"mobile,omitempty"`
+	Link     string `json:"link,omitempty"`
+	password string
+}
+
+func (s *Server) Endpoints() Endpoints {
+	e := Endpoints{SOCKS5: s.socks.Addr().String(), HTTP: s.http.Addr().String()}
 	if s.mobile == nil {
-		return
+		return e
 	}
 	// SIP002 encodes the method and password together as URL-safe userinfo.
 	credentials := base64.RawURLEncoding.EncodeToString([]byte(mobileCipher + ":" + s.key))
-	link := "ss://" + credentials + "@" + s.mobile.Addr().String() + "#Synlink"
-	fmt.Fprintf(output, "Shadowsocks %s  %s  session password %s\nPrivate import link %s\n", s.mobile.Addr(), mobileCipher, s.key, link)
+	e.Mobile, e.password = s.mobile.Addr().String(), s.key
+	e.Link = "ss://" + credentials + "@" + e.Mobile + "#Synlink"
+	return e
+}
+
+func (e Endpoints) Print(output io.Writer) {
+	fmt.Fprintf(output, "SOCKS5 %s\nHTTP %s\n", e.SOCKS5, e.HTTP)
+	if e.Link == "" {
+		return
+	}
+	fmt.Fprintf(output, "Shadowsocks %s  %s  session password %s\nPrivate import link %s\n", e.Mobile, mobileCipher, e.password, e.Link)
 	if f, ok := output.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		if qr, err := qrcode.New(link, qrcode.Medium); err == nil {
+		if qr, err := qrcode.New(e.Link, qrcode.Medium); err == nil {
 			fmt.Fprint(output, qr.ToSmallString(false))
 		}
 	}
@@ -123,30 +140,51 @@ func resolveUDPSender(ctx context.Context, w io.Writer, req *socks5.Request) err
 	return nil
 }
 
-func (s *Server) Serve(ctx context.Context, output io.Writer, dial DialFunc) error {
+func (s *Server) Serve(ctx context.Context, dial DialFunc) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errs := make(chan error, 4)
 	socksServer := socks5.NewServer(
 		socks5.WithResolver(keepHostname{}),
 		socks5.WithAssociateMiddleware(resolveUDPSender),
-		socks5.WithDial(dial),
+		socks5.WithDial(func(_ context.Context, network, addr string) (net.Conn, error) {
+			return dial(ctx, network, addr)
+		}),
 	)
 	transport := &http.Transport{DialContext: dial, MaxIdleConnsPerHost: 10, IdleConnTimeout: 90 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
 	defer transport.CloseIdleConnections()
 	web := &http.Server{Handler: httpHandler(ctx, transport), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
 	defer web.Close()
-	go func() { errs <- socksServer.Serve(s.socks) }()
+	go func() {
+		errs <- servePeers(ctx, s.socks, func(conn net.Conn) { _ = socksServer.ServeConn(conn) })
+	}()
 	go func() { errs <- web.Serve(s.http) }()
 	if s.mobile != nil {
-		go func() { errs <- s.serveTCP(ctx, dial) }()
+		go func() {
+			errs <- servePeers(ctx, s.mobile, func(conn net.Conn) { s.mobileTCP(ctx, conn, dial) })
+		}()
 		go func() { errs <- serveUDP(ctx, s.cipher.PacketConn(s.udp), dial) }()
 	}
-	s.printEndpoints(output)
 	select {
 	case <-ctx.Done():
 		return nil
 	case err := <-errs:
 		return err
+	}
+}
+
+// A GUI process outlives the tunnel. Close every client, including clients
+// still negotiating a handshake, when the user disconnects.
+func servePeers(ctx context.Context, listener net.Listener, serve func(net.Conn)) error {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return err
+		}
+		go func() {
+			stop := context.AfterFunc(ctx, func() { conn.Close() })
+			defer stop()
+			serve(conn)
+		}()
 	}
 }

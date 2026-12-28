@@ -1,13 +1,13 @@
 package auth
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	mathrand "math/rand"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"time"
 )
@@ -59,7 +59,9 @@ func (i ServerVersionInfo) TCPTunnelZeroRTT() bool {
 
 type Session struct {
 	Prompt   func(string) (string, error)
+	Browser  func(string) (string, error)
 	Captcha  func([]byte) (string, error)
+	ctx      context.Context
 	client   *http.Client
 	deviceID string
 	username string
@@ -76,12 +78,12 @@ type Session struct {
 	ticket         string
 }
 
-func NewSession(server string, dialer *net.Dialer) *Session {
+func NewSession(ctx context.Context, server string, dialer *net.Dialer) *Session {
 	tr := &http.Transport{DialContext: dialer.DialContext}
-	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Transport: tr, Jar: jar, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: tr, Jar: newPortalJar(), Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 	return &Session{
+		ctx:      ctx,
 		client:   client,
 		baseHost: server,
 		baseURL:  "https://" + server,
@@ -98,7 +100,10 @@ type AuthInfo struct {
 
 type LoginResult struct{ Username, SID string }
 
-type Credentials struct{ AuthType, Domain, Username, Password, Phone string }
+type Credentials struct {
+	AuthType, Domain, Username, Password, Phone string
+	Saved                                       *SavedSession
+}
 
 func traceID() string {
 	return fmt.Sprintf("%08x", mathrand.Uint32())
@@ -186,7 +191,13 @@ func (s *Session) Login(method Credentials, deviceID string) (LoginResult, error
 	s.deviceID = deviceID
 	s.env = base64.StdEncoding.EncodeToString([]byte(`{"deviceId":"` + deviceID + `"}`))
 
+	restored := s.restore(method)
 	isLogin, authInfoList, err := s.authConfig(false, true)
+	if restored && (err == errSessionRejected || (err == nil && isLogin != 1)) {
+		// The gateway revoked the saved session. Start a clean browser flow.
+		s.resetPortal()
+		isLogin, authInfoList, err = s.authConfig(false, true)
+	}
 	if err != nil {
 		return LoginResult{}, err
 	}

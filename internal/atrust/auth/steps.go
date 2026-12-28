@@ -85,7 +85,7 @@ func (s *Session) next(service string, query url.Values, payload any) (authStep,
 }
 
 func (s *Session) completeTOTP() (authStep, error) {
-	token, err := s.Prompt("Please enter the TOTP token: ")
+	token, err := s.Prompt("TOTP")
 	if err != nil {
 		return authStep{}, err
 	}
@@ -100,7 +100,7 @@ func (s *Session) completeTOTP() (authStep, error) {
 }
 
 func (s *Session) completeRadius(service string) (authStep, error) {
-	token, err := s.Prompt("Please enter the RADIUS token: ")
+	token, err := s.Prompt("RADIUS")
 	if err != nil {
 		return authStep{}, err
 	}

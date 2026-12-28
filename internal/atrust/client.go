@@ -46,8 +46,8 @@ type Client struct {
 	tcpTunnelZeroRTT bool
 }
 
-func NewClient(dialer *net.Dialer) *Client {
-	ctx, cancel := context.WithCancel(context.Background())
+func NewClient(ctx context.Context, dialer *net.Dialer) *Client {
+	ctx, cancel := context.WithCancel(ctx)
 	return &Client{underlayDialer: dialer, lifecycleCtx: ctx, lifecycleCancel: cancel}
 }
 

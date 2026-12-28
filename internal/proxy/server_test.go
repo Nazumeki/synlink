@@ -51,7 +51,7 @@ func startWithDial(t *testing.T, s *Server, dial DialFunc) {
 	t.Cleanup(s.Close)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- s.Serve(ctx, io.Discard, dial) }()
+	go func() { done <- s.Serve(ctx, dial) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
@@ -183,6 +183,35 @@ func TestProxyRequests(t *testing.T) {
 	}
 }
 
+func TestDisconnectClosesNegotiatingProxyClients(t *testing.T) {
+	s := &Server{socks: listener(t), http: listener(t)}
+	defer s.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, (&net.Dialer{}).DialContext) }()
+	conn, err := net.DialTimeout("tcp", s.socks.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := conn.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatal(err)
+	}
+	var reply [2]byte
+	if _, err := io.ReadFull(conn, reply[:]); err != nil || reply != [2]byte{5, 0} {
+		t.Fatalf("SOCKS5 greeting %v: %v", reply, err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Read(reply[:]); err != io.EOF {
+		t.Fatalf("expected the sign-in socket to close, got %v", err)
+	}
+}
+
 // go-shadowsocks2 shares a replay filter across the process. Run the
 // test client separately so its own outgoing packets aren't rejected.
 func TestMobileTraffic(t *testing.T) {
@@ -245,7 +274,7 @@ func TestMobileTraffic(t *testing.T) {
 	}
 	s := &Server{socks: listener(t), http: listener(t)}
 	var out strings.Builder
-	s.printEndpoints(&out)
+	s.Endpoints().Print(&out)
 	if strings.Contains(out.String(), "ss://") || strings.Contains(out.String(), "password") {
 		t.Fatal("unexpected mobile credentials without --mobile")
 	}
@@ -258,7 +287,7 @@ func TestMobileTraffic(t *testing.T) {
 	}
 	start(t, s)
 	out.Reset()
-	s.printEndpoints(&out)
+	s.Endpoints().Print(&out)
 	_, link, ok := strings.Cut(out.String(), "ss://")
 	if !ok || strings.ContainsAny(link, "█▀▄") {
 		t.Fatal("expected a text import link without a QR code in redirected output")

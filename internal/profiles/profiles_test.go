@@ -1,4 +1,4 @@
-package clients
+package profiles
 
 import (
 	"encoding/json"

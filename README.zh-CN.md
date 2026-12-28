@@ -4,7 +4,21 @@
 
 Synlink 通过 EasyConnect 或 aTrust 连接 VPN，在本机提供 SOCKS5 和 HTTP 代理，也支持手机通过 Shadowsocks 接入。Synlink 的可执行文件内置了这两种 VPN 客户端。如果登录时必须使用厂商提供的客户端，请参考 [Docker 部署指南](docs/docker.md)。
 
-## 快速开始
+## 桌面和移动应用
+
+Flutter 图形客户端支持 Windows、macOS、Linux、Android 和 iOS。使用方法和构建步骤见[图形客户端指南](gui/README.zh-CN.md)。
+
+选择协议，填写网关主机名和端口，点击 **连接**。登录后，将代理地址复制到浏览器或代理客户端中。也可以在连接前通过 **分流配置** 导出配置文件。
+
+点击 **分流配置** 和 **设置** 之间的地球图标，即可切换简体中文和英语。
+
+通过 OAuth 或 CAS 登录后，应用会记住登录方式。网关允许时，应用还会保存可继续使用的会话。在 **设置** → **已保存的登录信息** 中可以查看或删除记录。[了解登录信息的保存方式](gui/README.zh-CN.md#已保存的登录信息)。
+
+![Synlink 的 Windows 英文浅色界面和 Android 简体中文深色界面](docs/gui.webp)
+
+只有配置了代理的应用才会通过 Synlink 访问网络。在移动设备上请保持 Synlink 运行，系统可能会挂起后台会话。
+
+## 命令行
 
 安装 Go 1.26 或更高版本。根据学校或单位的 VPN 使用指南选择协议，将 `vpn.campus.example` 替换为网关主机名，然后在仓库根目录运行对应的命令。默认端口为 443。
 
@@ -17,7 +31,7 @@ go run . atrust --server vpn.campus.example --port 8443
 
 运行 `go build .` 可生成独立的可执行文件。使用时，将上述命令中的 `go run .` 替换为 Windows 下的 `.\synlink.exe` 或 Linux 和 macOS 下的 `./synlink`。运行 `go test ./...` 可在本地执行测试，无需校园网账号。
 
-如需预编译版本，请在 GitHub 中选择 **Actions → Test and package Synlink → Run workflow**。手动运行或推送以 `v` 开头的标签后，所有检查通过即可下载 Windows、Linux 和 macOS 的 AMD64 和 ARM64 构建包。请按系统和处理器选择压缩包，例如搭载 Apple 芯片的 Mac 请选择 `synlink-macos-arm64.tar.gz`。每个压缩包均包含可执行文件、对应的 `SHA256SUMS` 校验文件、许可证和第三方声明。
+如需预编译的命令行版本，请在 GitHub 中选择 **Actions → Test and package Synlink → Run workflow**。手动运行或推送以 `v` 开头的标签后，所有检查通过即可下载 Windows、Linux 和 macOS 的 AMD64 和 ARM64 构建包。请按系统和处理器选择压缩包，例如搭载 Apple 芯片的 Mac 请选择 `synlink-macos-arm64.tar.gz`。每个压缩包均包含可执行文件、对应的 `SHA256SUMS` 校验文件、许可证和第三方声明。
 
 Synlink 使用系统信任的根证书验证网关和隧道证书。如果证书不受信任或主机名不匹配，连接将失败。为兼容 EasyConnect 协议，隧道仍使用较旧的 TLS 1.1 和 RC4。如果学校或单位提供更现代的 VPN 协议，建议优先使用。
 
@@ -34,7 +48,7 @@ Synlink 按规则分流。匹配网关 IPv4 规则或 aTrust 域名规则的流�
 
 ### 自动生成分流配置
 
-连接成功后，Synlink 会在当前目录的 `synlink-profiles/` 下生成七份配置。使用 Docker 或需要提前生成配置时，将以下示例中的地址改为自己的 VPN 网关，运行命令即可，无需登录。
+在图形客户端中，可直接通过 **分流配置** 选择配置和保存位置，无需先登录。命令行客户端连接成功后会在当前目录的 `synlink-profiles/` 下生成七份配置。使用 Docker 或需要提前生成配置时，将以下示例中的地址改为自己的 VPN 网关，运行命令即可，无需登录。
 
 ```sh
 go run . profiles --server vpn.zju.edu.cn
@@ -42,9 +56,9 @@ go run . profiles --server vpn.zju.edu.cn
 
 在这个示例中，配置会将 `zju.edu.cn` 及其子域名交给 Synlink。VPN 网关和常用的校内登录主机（`auth`、`authserver`、`cas`、`login`、`sso`）优先直连。仅当网关域名以 `.edu.cn` 或 `.edu` 结尾时，Synlink 才会推断学校域名。
 
-所有配置均包含知网、万方、ScienceDirect、PubScholar、国家智慧教育公共服务平台、学堂在线等[学术与学习平台](clients/profiles.go)。对于多个服务共用的域名，规则只匹配指定服务，例如百度学术的 `xueshu.baidu.com`。其余流量（包括直接访问 IP 地址的请求）直连。能否访问资源仍取决于 VPN 策略和学校的订阅权限。
+七份[分流配置模板](internal/profiles/)共用一份[学术与学习平台域名列表](internal/profiles/profiles.go)，涵盖知网、万方、ScienceDirect、PubScholar、国家智慧教育公共服务平台、学堂在线等。对于多个服务共用的域名，规则只匹配指定服务，例如百度学术的 `xueshu.baidu.com`。其余流量（包括直接访问 IP 地址的请求）直连。能否访问资源仍取决于 VPN 策略和学校的订阅权限。
 
-更换网关后，请在客户端重新加载或导入配置。每次连接都会覆盖生成的文件。如需添加网段或让其他登录页面直连，请在单独的副本中修改。
+更换网关后，请在客户端重新加载或导入配置。命令行客户端每次连接都会覆盖生成的文件。如需添加网段或让其他登录页面直连，请在单独的副本中修改。
 
 ### 桌面客户端分流
 

@@ -6,30 +6,18 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/netip"
 	"os"
 	"os/signal"
-	"regexp"
 	"syscall"
 
-	"synlink/clients"
-	"synlink/internal/gvisor"
+	"synlink/internal/app"
 	"synlink/internal/login"
-	"synlink/internal/proxy"
-	"synlink/internal/route"
+	"synlink/internal/profiles"
 )
 
-type options struct {
-	protocol, host string
-	port           int
-	mobile         netip.Addr
-}
-
-var hostname = regexp.MustCompile(`(?i)^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
-
-func parse(args []string, out io.Writer) (options, error) {
-	var o options
+func parse(args []string, out io.Writer) (app.Config, error) {
+	var o app.Config
 	flags := flag.NewFlagSet("synlink", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	usage := func() {
@@ -40,21 +28,21 @@ func parse(args []string, out io.Writer) (options, error) {
 		usage()
 		return o, errors.New("select easyconnect, atrust or profiles")
 	}
-	o.protocol = args[0]
-	if o.protocol == "--help" || o.protocol == "-h" {
+	o.Protocol = args[0]
+	if o.Protocol == "--help" || o.Protocol == "-h" {
 		usage()
 		return o, flag.ErrHelp
 	}
-	flags.StringVar(&o.host, "server", "", "campus gateway hostname")
-	switch o.protocol {
+	flags.StringVar(&o.Host, "server", "", "campus gateway hostname")
+	switch o.Protocol {
 	case "easyconnect", "atrust":
-		flags.IntVar(&o.port, "port", 443, "campus gateway port")
+		flags.IntVar(&o.Port, "port", 443, "campus gateway port")
 		flags.Func("mobile", "private LAN IPv4 address for Shadowsocks", func(v string) error {
 			ip, err := netip.ParseAddr(v)
-			if err != nil || !ip.Is4() || !ip.IsPrivate() {
+			if err != nil {
 				return errors.New("use a private LAN IPv4 address")
 			}
-			o.mobile = ip
+			o.Mobile = ip
 			return nil
 		})
 	case "profiles":
@@ -70,72 +58,48 @@ func parse(args []string, out io.Writer) (options, error) {
 	if flags.NArg() != 0 {
 		return o, errors.New("unexpected positional arguments")
 	}
-	if len(o.host) > 253 || !hostname.MatchString(o.host) {
+	if !app.ValidHost(o.Host) {
 		return o, errors.New("--server requires a hostname without a URL scheme or port")
 	}
-	if o.protocol != "profiles" && (o.port < 1 || o.port > 65535) {
-		return o, errors.New("invalid gateway port")
+	if o.Protocol != "profiles" {
+		return o, o.Validate()
 	}
 	return o, nil
 }
 
 func writeProfiles(host string) error {
 	const dir = "synlink-profiles"
-	if err := clients.Write(dir, host); err != nil {
+	if err := profiles.Write(dir, host); err != nil {
 		return fmt.Errorf("cannot generate client profiles: %w", err)
 	}
 	fmt.Printf("Client profiles for %s written to ./%s/\n", host, dir)
 	return nil
 }
 
-func run(o options) error {
-	if o.protocol == "profiles" {
-		return writeProfiles(o.host)
+func run(o app.Config) error {
+	if o.Protocol == "profiles" {
+		return writeProfiles(o.Host)
 	}
-	listeners, err := proxy.Listen(o.mobile)
-	if err != nil {
-		return fmt.Errorf("cannot open proxy listeners: %w", err)
-	}
-	defer listeners.Close()
-	vpn, err := login.Connect(o.protocol, o.host, o.port)
-	if err != nil {
-		return err
-	}
-	defer vpn.Close()
-	ip, err := vpn.IP()
-	if err != nil {
-		return login.GatewayError("read VPN address", err)
-	}
-	conn, err := vpn.NewL3Conn()
-	if err != nil {
-		return login.GatewayError("open VPN tunnel", err)
-	}
-	stack, err := gvisor.New(ip, conn)
-	if err != nil {
-		return login.GatewayError("open VPN tunnel", err)
-	}
-	defer stack.Close()
-	if updater, ok := vpn.(interface{ SetIPUpdateHandler(func(net.IP) error) }); ok {
-		updater.SetIPUpdateHandler(stack.UpdateIP)
-	}
-	dialer := route.New(stack, vpn.Routes())
-	defer dialer.Close()
-	if err := writeProfiles(o.host); err != nil {
-		fmt.Fprintln(os.Stderr, "Synlink:", err)
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	go stack.Run()
-	done := make(chan error, 1)
-	go func() { done <- listeners.Serve(ctx, os.Stdout, dialer.Dial) }()
-	select {
-	case err := <-done:
-		return err
-	case <-stack.Failed():
-		stop()
-		<-done
-		return errors.New("VPN tunnel disconnected")
-	}
+	fmt.Printf("Connecting to %s:%d using %s\n", o.Host, o.Port, o.Protocol)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	signals := make(chan os.Signal, 1)
+	defer signal.Stop(signals)
+	return app.Run(ctx, o, login.Terminal(), func(ready app.Ready) {
+		// Leave interrupts to the terminal while a blocking sign-in prompt is open.
+		signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+		go func() {
+			select {
+			case <-signals:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		if err := writeProfiles(o.Host); err != nil {
+			fmt.Fprintln(os.Stderr, "Synlink:", err)
+		}
+		ready.Endpoints.Print(os.Stdout)
+	})
 }
 
 func main() {

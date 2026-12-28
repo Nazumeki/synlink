@@ -24,7 +24,7 @@ import (
 )
 
 func newSessionTestClient() *Client {
-	c := NewClient(nil)
+	c := NewClient(context.Background(), nil)
 	c.info.username, c.info.sid, c.info.deviceID = "user", "sid", "device"
 	return c
 }

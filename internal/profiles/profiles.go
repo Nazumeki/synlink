@@ -1,6 +1,6 @@
-// Package clients generates local proxy profiles. Only the VPN gateway's
+// Package profiles generates local proxy profiles. Only the VPN gateway's
 // resource policy can select traffic for the tunnel inside Synlink.
-package clients
+package profiles
 
 import (
 	"embed"
@@ -17,7 +17,7 @@ import (
 //go:embed *.tmpl
 var files embed.FS
 
-var profiles = template.Must(template.New("").Funcs(template.FuncMap{
+var templates = template.Must(template.New("").Funcs(template.FuncMap{
 	"domains": func(prefix string, names []string) (string, error) {
 		values := make([]string, len(names))
 		for i, name := range names {
@@ -68,24 +68,41 @@ func rulesFor(server string) rules {
 	return r
 }
 
+// Render returns the same client files for a native save dialog or the CLI.
+func Render(server string) (map[string]string, error) {
+	r := rulesFor(server)
+	files := make(map[string]string)
+	for _, profile := range templates.Templates() {
+		var data strings.Builder
+		if err := profile.Execute(&data, r); err != nil {
+			return nil, err
+		}
+		files[strings.TrimSuffix(profile.Name(), ".tmpl")] = data.String()
+	}
+	return files, nil
+}
+
 // Write replaces generated profiles without following existing file symlinks
 // or exposing partially rendered files to clients watching the directory.
 func Write(dir, server string) error {
+	files, err := Render(server)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	r := rulesFor(server)
-	for _, profile := range profiles.Templates() {
+	for name, data := range files {
 		f, err := os.CreateTemp(dir, ".profile-*")
 		if err != nil {
 			return err
 		}
-		err = profile.Execute(f, r)
+		_, err = f.WriteString(data)
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
 		if err == nil {
-			err = os.Rename(f.Name(), filepath.Join(dir, strings.TrimSuffix(profile.Name(), ".tmpl")))
+			err = os.Rename(f.Name(), filepath.Join(dir, name))
 		}
 		if err != nil {
 			os.Remove(f.Name())

@@ -23,12 +23,12 @@ func TestLoginSelectionAndCredentials(t *testing.T) {
 	}
 	for _, selection := range []string{"0", "5", "x", "3\n", "4\n"} {
 		term := terminal{in: strings.NewReader(selection), out: io.Discard}
-		if _, err := term.atrustCredentials(methods); err == nil {
+		if _, err := atrustCredentials(term.prompt, methods); err == nil {
 			t.Errorf("accepted incomplete sign-in %q", selection)
 		}
 	}
-	if _, err := (terminal{}).atrustCredentials(methods[:1]); err == nil {
-		t.Error("accepted unsupported method")
+	if _, err := atrustCredentials(terminal{}.prompt, methods[:1]); !errors.Is(err, ErrNoSignInMethod) {
+		t.Errorf("expected unsupported sign-in method, got %v", err)
 	}
 	for i, input := range []string{"1\n", "2\n", "3\n+12345678\n", "4\nstudent\n"} {
 		var out strings.Builder
@@ -41,7 +41,7 @@ func TestLoginSelectionAndCredentials(t *testing.T) {
 				return []byte("private password"), nil
 			},
 		}
-		got, err := term.atrustCredentials(methods)
+		got, err := atrustCredentials(term.prompt, methods)
 		m := methods[i+1]
 		want := auth.Credentials{AuthType: m.AuthType, Domain: m.LoginDomain}
 		switch m.AuthType {
@@ -52,6 +52,22 @@ func TestLoginSelectionAndCredentials(t *testing.T) {
 		}
 		if err != nil || got != want || strings.Contains(out.String(), "unsupported") || strings.Contains(out.String(), "private password") {
 			t.Errorf("incorrect sign-in for %s: %v", m.AuthType, err)
+		}
+	}
+}
+
+func TestBrowserSessionOnlyForSelectedBrowserMethod(t *testing.T) {
+	saved := &auth.SavedSession{Server: "vpn.example", AuthType: "auth/httpsOauth2", Domain: "campus"}
+	for _, method := range []string{"auth/httpsOauth2", "auth/psw", "auth/smsCheckCode"} {
+		list := []auth.AuthInfo{{AuthType: method, LoginDomain: "campus", LoginURL: "https://id.example/?state=private"}}
+		credentials, err := atrustCredentials(func(req Request) (Reply, error) {
+			if req.URL != "" {
+				t.Error("private URL in method list")
+			}
+			return Reply{Value: "1", Password: "password", Session: saved}, nil
+		}, list)
+		if err != nil || (credentials.Saved == saved) != (method == saved.AuthType) {
+			t.Errorf("unexpected session selection for %s: %v", method, err)
 		}
 	}
 }
@@ -95,7 +111,7 @@ func TestUntrustedGateway(t *testing.T) {
 	s := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") }))
 	defer s.Close()
 	addr := s.Listener.Addr().(*net.TCPAddr)
-	if _, err := Connect("atrust", addr.IP.String(), addr.Port); err == nil || !strings.Contains(err.Error(), "certificate") {
+	if _, _, err := Connect(t.Context(), "atrust", addr.IP.String(), addr.Port, Terminal()); !errors.Is(err, ErrUntrustedGateway) {
 		t.Fatalf("expected certificate error, got %v", err)
 	}
 }

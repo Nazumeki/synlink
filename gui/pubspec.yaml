@@ -1,0 +1,33 @@
+name: synlink
+description: "A campus VPN proxy for EasyConnect and aTrust."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  code_assets: ^2.2.0
+  crypto: ^3.0.8
+  cupertino_icons: ^2.0.0
+  cupertino_ui: ^1.1.8
+  ffi: ^2.2.0
+  file_picker: ^13.6.3
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  hooks: ^2.2.0
+  intl: ^0.20.3
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.2
+
+flutter:
+  generate: true
+  assets:
+    - assets/

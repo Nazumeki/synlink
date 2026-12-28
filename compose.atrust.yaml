@@ -1,7 +1,7 @@
 services:
   vpn:
     image: !reset null
-    build: ./atrust
+    build: ./docker/atrust
     shm_size: 512m
     environment:
       VNC_SIZE: 1366x768
