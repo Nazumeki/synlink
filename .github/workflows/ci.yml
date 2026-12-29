@@ -108,10 +108,11 @@ jobs:
           test ! -s "$RUNNER_TEMP/gofmt.diff"
           go mod tidy -diff
           go mod verify
-      - name: Lint GitHub Actions workflows and packaging scripts
+      - name: Lint GitHub Actions workflows and release scripts
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          shellcheck .github/scripts/*.sh
+          shellcheck .github/scripts/*.sh .github/installers/*.sh
+          bash .github/scripts/test-release.sh
       - name: Validate Docker Compose configurations
         env:
           VNC_PASSWORD: testonly

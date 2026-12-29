@@ -99,7 +99,7 @@ To distribute Android builds, add two repository secrets under **Settings → Se
 - `ANDROID_KEYSTORE_BASE64` holds the Base64-encoded contents of a keystore with a single release key.
 - `ANDROID_KEYSTORE_PASSWORD` holds the shared password for the keystore and its key.
 
-Keep the same key for updates. The workflow replaces the debug signature, verifies each APK and packages all three architectures in one ZIP. With both secrets absent, Android still builds and the release omits the ZIP. Incomplete or invalid credentials fail the release.
+Keep the same key for updates. The workflow checks the native library and license files, replaces the debug signature, then verifies and publishes each APK separately (`arm64-v8a`, `armeabi-v7a` and `x86_64`). With both secrets absent, Android still builds and the release omits the APKs. Incomplete or invalid credentials fail the release.
 
 ## Development
 

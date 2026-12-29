@@ -6,11 +6,17 @@ Synlink turns an EasyConnect or aTrust VPN connection into local SOCKS5 and HTTP
 
 ## Downloads
 
-Choose a package from [GitHub Releases](https://github.com/Nazumeki/synlink/releases). Check its SHA-256 hash against the release’s `SHA256SUMS` before unpacking it.
+Choose **Desktop app** (`synlink-app`) or **Command line** (`synlink-cli`) on [GitHub Releases](https://github.com/Nazumeki/synlink/releases). Check the installer’s SHA-256 hash against `SHA256SUMS` from the same release.
 
-- **Desktop app** — download `synlink-app` for Windows x64, Linux x64 or macOS. Keep the extracted files together. Open **Settings** to see the version.
-- **Android** — when available, extract the Android ZIP and install the APK for your device, usually `arm64-v8a`. For iOS, follow the [build guide](gui/README.md#run-and-package).
-- **Command line** — download `synlink-cli` for Windows, Linux or macOS on AMD64 or ARM64. For example, choose `synlink-cli-v0.1.0-macos-arm64.tar.gz` for Apple silicon. Each archive also contains a checksum for the executable. Run `synlink --version` to check the build.
+| Platform | Desktop app | Command line | Installation |
+| --- | --- | --- | --- |
+| Windows | x64 | x64 and ARM64 | Run the file ending in `-setup.exe`. Launch Synlink from Start or open a new terminal for the CLI. |
+| macOS | Intel and Apple silicon | Intel and Apple silicon | Open the `.pkg` in Installer. The app goes in Applications and the CLI in `/usr/local/bin`. |
+| Debian / Ubuntu | AMD64 | AMD64 or ARM64 | Run `sudo apt install ./filename.deb` using the downloaded filename. The desktop app requires Debian 13, Ubuntu 24.04 or newer. |
+
+Windows installers are unsigned. macOS installers are unsigned and unnotarized. To check the installed version, open **Settings** in the app or run `synlink --version`.
+
+**Android** releases provide separate signed APKs. Install the one for your device, usually `arm64-v8a`. For iOS, follow the [build guide](gui/README.md#run-and-package).
 
 ## Desktop and mobile app
 
@@ -117,16 +123,16 @@ openconnect --protocol=anyconnect --script-tun --script "ocproxy -D 11080" vpn.c
 
 ## Publishing a release
 
-The Git tag sets the version for both clients. From the commit to release, push a new tag such as `v0.1.0`. Use `v0.1.0-rc.1` for a prerelease. Tags require all three numeric components and cannot include `+build` metadata.
+The Git tag sets the version for both clients. From the commit to release, push a new tag such as `v0.1.0`. Use a suffix such as `-rc.2` for a prerelease. Tags require all three numeric components and cannot include `+build` metadata.
 
 ```sh
 git tag -a v0.1.0 -m "Synlink v0.1.0"
 git push origin v0.1.0
 ```
 
-[CI](.github/workflows/ci.yml) runs the Go, Flutter, routing and configuration checks. [Release](.github/workflows/release.yml) compiles the apps alongside CI on pull requests and `main`. For a new version tag, Release runs CI on the tagged commit before publishing the CLI and app packages, checksums and generated release notes. [Android signing](gui/README.md#android-release-signing) is optional. The iOS build is a compile check only.
+[CI](.github/workflows/ci.yml) checks Go, Flutter, routing, configuration and the release file list. On pull requests and `main`, [Release](.github/workflows/release.yml) builds and tests the installers alongside CI. For a new version tag, Release runs CI on the tagged commit and verifies the installers before publishing them with checksums and download links. [Android signing](gui/README.md#android-release-signing) is optional. The iOS build is a compile check only.
 
-For CLI and desktop previews, use **Actions → Release → Run workflow**. A manual run skips signing and publishing, even when you select a tag. Branch previews show `dev-<commit>`. Local builds default to `dev`.
+For preview installers, use **Actions → Release → Run workflow** and download the artifact for your OS. A manual run skips signing and publishing, even when you select a tag. Branch previews show `dev-<commit>`. Local builds default to `dev`.
 
 ## License
 

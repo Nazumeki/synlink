@@ -5,6 +5,7 @@ set -euo pipefail
 
 if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" && -z "${ANDROID_KEYSTORE_PASSWORD:-}" ]]; then
   echo "::notice::No Android release key configured. Skipping Android distribution."
+  echo 'signed=false' >> "$GITHUB_OUTPUT"
   exit 0
 fi
 : "${ANDROID_KEYSTORE_BASE64:?Missing Android release keystore}"
@@ -28,19 +29,19 @@ printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "
 unset ANDROID_KEYSTORE_BASE64
 test -s "$keystore" || { echo "::error::Decoded Android keystore is empty"; exit 1; }
 
-mkdir -p "$work/signed" dist
-archive="dist/synlink-app-$VERSION-android.zip"
-rm -f "$archive"
+mkdir -p dist
 for abi in armeabi-v7a arm64-v8a x86_64; do
   input="apks/app-$abi-release.apk"
   test -s "$input" || { echo "::error::Missing Android APK $input"; exit 1; }
-  apk="$work/signed/synlink-$VERSION-$abi.apk"
+  apk="dist/synlink-app-$VERSION-android-$abi.apk"
+  unzip -tq "$input" "lib/$abi/libsynlink_core.so"
+  for file in LICENSE THIRD-PARTY-NOTICES; do
+    unzip -p "$input" "assets/flutter_assets/assets/$file" | cmp "$file" -
+  done
   # apksigner replaces the local test signature with the publisher's signature.
   "$signer" sign --ks "$keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-    --key-pass env:ANDROID_KEYSTORE_PASSWORD --out "$apk" "$input"
+    --key-pass env:ANDROID_KEYSTORE_PASSWORD --v4-signing-enabled false --out "$apk" "$input"
   "$signer" verify "$apk"
 done
 unset ANDROID_KEYSTORE_PASSWORD
-zip -0j "$archive" "$work"/signed/*.apk LICENSE THIRD-PARTY-NOTICES
-unzip -tq "$archive"
 echo 'signed=true' >> "$GITHUB_OUTPUT"

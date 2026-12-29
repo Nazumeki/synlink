@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${VERSION:?VERSION is required}"
+: "${SIGNED_ANDROID:?Android signing result is required}"
+base="https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION"
+cd dist
+
+# The download links and checksums must describe exactly the same installers.
+assets=()
+installer() {
+  local file="synlink-$1-$VERSION-$2"
+  if [[ ! -f "$file" || ! -s "$file" || -L "$file" ]]; then
+    echo "::error::Missing or invalid installer $file" >&2
+    exit 1
+  fi
+  assets+=("$file")
+  printf -- '- [%s](%s/%s)\n' "$3" "$base" "$file"
+}
+
+echo '## Desktop app'
+installer app windows-amd64-setup.exe 'Windows x64'
+installer app macos.pkg 'macOS · Apple silicon and Intel'
+installer app linux-amd64.deb 'Debian / Ubuntu · x64'
+
+case "$SIGNED_ANDROID" in
+  true)
+    echo
+    echo '## Android'
+    installer app android-arm64-v8a.apk 'ARM64 · most phones'
+    installer app android-armeabi-v7a.apk 'ARMv7 · 32-bit devices'
+    installer app android-x86_64.apk 'x86_64'
+    ;;
+  false) ;;
+  *) echo '::error::Invalid Android signing result' >&2; exit 1 ;;
+esac
+
+echo
+echo '## Command line'
+installer cli windows-setup.exe 'Windows · x64 and ARM64'
+installer cli macos.pkg 'macOS · Apple silicon and Intel'
+installer cli linux-amd64.deb 'Debian / Ubuntu · x64'
+installer cli linux-arm64.deb 'Debian / Ubuntu · ARM64'
+
+# Reject extra files, including stale installers, debug APKs and archives.
+shopt -s dotglob
+files=(*)
+if (( ${#files[@]} != ${#assets[@]} )); then
+  echo '::error::Unexpected files in the release directory' >&2
+  exit 1
+fi
+sha256sum "${assets[@]}" > SHA256SUMS
+echo
+echo "Check your download against [SHA256SUMS]($base/SHA256SUMS) before installing."
+echo 'Windows installers are unsigned. macOS installers are unsigned and unnotarized.'

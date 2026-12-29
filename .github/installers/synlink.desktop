@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Synlink
+Comment=Connect to a campus VPN through local proxies
+Comment[zh_CN]=通过本地代理连接校园 VPN
+Exec=/usr/lib/synlink/synlink
+Icon=io.github.nazumeki.synlink
+Terminal=false
+Categories=Network;
