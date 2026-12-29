@@ -105,6 +105,7 @@ jobs:
     defaults:
       run:
         working-directory: gui
+        shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
       BUILD_NAME: ${{ needs.version.outputs.build_name }}

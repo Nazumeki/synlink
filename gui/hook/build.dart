@@ -93,6 +93,11 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     final triple = '$cpu-apple-$platform${version.major}.${version.minor}$simulator';
     appleFlags.addAll(['-target', triple, '-isysroot', sysroot]);
     env['CC'] = 'clang -target $triple -isysroot "$sysroot"';
+    // Flutter rewrites the install name when bundling the library. Leave room
+    // for a longer path in the Mach-O load commands.
+    if (os == OS.macOS) {
+      env['CGO_LDFLAGS'] = '-Wl,-headerpad_max_install_names';
+    }
   }
   await run('go', [
     'build',
@@ -109,10 +114,12 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     await run('clang', [
       ...appleFlags,
       '-dynamiclib',
+      '-Wl,-headerpad_max_install_names',
       '-Xlinker',
       '-force_load',
       '-Xlinker',
       target.toFilePath(),
+      '-lresolv',
       '-framework',
       'CoreFoundation',
       '-framework',
