@@ -637,6 +637,14 @@ void main() {
     expect(find.text('Disconnected'), findsOneWidget);
   });
 
+  testWidgets('settings show the build version', (tester) async {
+    const version = String.fromEnvironment('SYNLINK_VERSION', defaultValue: 'dev');
+    await launch(tester);
+    await tester.tap(find.byIcon(CupertinoIcons.gear_alt));
+    await tester.pumpAndSettle();
+    expect(find.text('Synlink $version'), findsOneWidget);
+  });
+
   testWidgets('opting out of storage persists and sharing lasts only one session', (tester) async {
     await SharedPreferencesAsync().setString(
       'gateway',

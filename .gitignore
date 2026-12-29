@@ -1,6 +1,9 @@
 .env
 .env.*
 !.env.example
+*.keystore
+*.jks
+*.p12
 /synlink
 /synlink.exe
 /synlink-profiles/

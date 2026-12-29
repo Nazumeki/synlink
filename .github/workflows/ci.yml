@@ -1,38 +1,35 @@
-name: Test and package Synlink
-run-name: >-
-  ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
-      && format('Package · {0} · Run #{1}', github.ref_name, github.run_number)
-      || github.event_name == 'pull_request'
-      && format('Test · PR #{0} · {1}', github.event.pull_request.number, github.event.pull_request.title)
-      || format('Test · {0} · {1}', github.ref_name, github.event.head_commit.message) }}
+name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v*']
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 env:
-  GO_VERSION: '1.26.x'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  VERSION: ${{ inputs.version || 'dev' }}
 
 jobs:
   test:
-    name: Test (${{ matrix.platform }})
+    name: Go (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
-    strategy:
+    strategy: &platforms
       fail-fast: false
       matrix:
         include:
@@ -47,8 +44,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ env.GO_VERSION }}
-          # Keep the test build cache separate from the concurrent tools job.
+          go-version-file: .github/.go-version
+          # Keep Go tests, validation and Flutter builds on separate cache keys.
           cache-dependency-path: |
             go.mod
             go.sum
@@ -59,26 +56,21 @@ jobs:
           flags=()
           if [[ "$RUNNER_OS" == Linux ]]; then flags+=(-race); fi
           go test "${flags[@]}" -count=1 -timeout=3m ./...
-      - name: Build Synlink and verify offline profile generation
+      - name: Verify the CLI version and offline profile generation
         run: |
-          go build -o "$RUNNER_TEMP/synlink$(go env GOEXE)" .
+          go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o "$RUNNER_TEMP/synlink$(go env GOEXE)" .
           cd "$RUNNER_TEMP"
+          test "$(./synlink --version)" = "synlink $VERSION"
           ./synlink profiles --server vpn.campus.edu.cn
           for file in mihomo.yaml v2ray.json sing-box.json xray.json surge.conf shadowrocket.conf quantumult-x.conf; do
             test -s "synlink-profiles/$file" || { echo "::error::Missing profile $file"; exit 1; }
           done
 
-  gui:
-    name: Flutter (${{ matrix.targets }})
+  flutter:
+    name: Flutter (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { targets: 'Linux and Android', runner: ubuntu-24.04 }
-          - { targets: 'macOS and iOS', runner: macos-15 }
-          - { targets: Windows, runner: windows-2025 }
+    timeout-minutes: 25
+    strategy: *platforms
     defaults:
       run:
         working-directory: gui
@@ -86,42 +78,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          flutter-version: '3.50.4'
-      - name: Install Linux desktop development files
+      - uses: ./.github/actions/setup-flutter
+      - name: Check formatting and analyze Dart
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
-      - name: Prepare the Windows native build
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: .\tool\setup-windows.ps1
-      - name: Resolve Flutter dependencies
-        if: runner.os != 'Windows'
-        run: flutter pub get --enforce-lockfile
-      - name: Check the interface and native binding
         run: |
           dart format --output=none --set-exit-if-changed hook lib test
           flutter analyze --no-pub
-          flutter test --no-pub
-      - name: Build Linux and Android
-        if: runner.os == 'Linux'
-        run: |
-          flutter build linux --release --no-pub
-          flutter build apk --release --split-per-abi --no-pub
-      - name: Build macOS and unsigned iOS
-        if: runner.os == 'macOS'
-        run: |
-          flutter build macos --release --no-pub
-          flutter build ios --release --no-codesign --no-pub
-      - name: Build Windows
-        if: runner.os == 'Windows'
-        run: flutter build windows --release --no-pub
+      - name: Test the interface and native binding
+        run: flutter test --no-pub --dart-define="SYNLINK_VERSION=$VERSION"
 
   verify:
     name: Validation
@@ -135,7 +99,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ env.GO_VERSION }}
+          go-version-file: .github/.go-version
           cache-dependency-path: go.mod
       - name: Check Go formatting and module integrity
         run: |
@@ -143,8 +107,10 @@ jobs:
           test ! -s "$RUNNER_TEMP/gofmt.diff"
           go mod tidy -diff
           go mod verify
-      - name: Lint GitHub Actions workflows
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Lint GitHub Actions workflows and packaging scripts
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          shellcheck .github/scripts/*.sh
       - name: Validate Docker Compose configurations
         env:
           VNC_PASSWORD: testonly
@@ -155,88 +121,5 @@ jobs:
           docker compose -f compose.yaml -f compose.mobile.yaml config --quiet
           docker compose -f compose.yaml -f compose.atrust.yaml config --quiet
           docker compose -f compose.yaml -f compose.atrust.yaml -f compose.mobile.yaml config --quiet
-      - name: Download client binaries and verify checksums
-        run: |
-          clients="$RUNNER_TEMP/clients"
-          mkdir "$clients"
-          cd "$clients"
-          fetch() {
-            local file=${1##*/}
-            curl --fail --silent --show-error --location --retry 3 --max-time 90 \
-              "https://github.com/$1" -o "$file"
-            echo "$2  $file" | sha256sum --check
-          }
-          fetch MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz \
-            fd5dffb1d8b3a9428fc63b42dc31c7620165cb46a76e0fe313eb1d41ef4d0f69
-          fetch v2fly/v2ray-core/releases/download/v5.53.0/v2ray-linux-64.zip \
-            6bbb8aee65a57d0b12599b4b7c842b3ad0daca4436e661d94015c447cb31b4fa
-          fetch SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz \
-            4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec
-          fetch XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip \
-            70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
-          gzip -dc mihomo-*.gz > mihomo
-          unzip -q v2ray-linux-64.zip v2ray
-          tar -xzf sing-box-*.tar.gz --strip-components=1 --wildcards '*/sing-box'
-          unzip -q Xray-linux-64.zip xray
-          chmod +x mihomo v2ray sing-box xray
-          echo "$clients" >> "$GITHUB_PATH"
-      - name: Test routing with Mihomo, V2Ray, sing-box and Xray
-        run: |
-          for core in mihomo v2ray sing-box xray; do
-            test "$(command -v "$core")" = "$RUNNER_TEMP/clients/$core"
-          done
-          go test -count=1 -timeout=90s -v -run '^TestClientProfiles$' ./internal/proxy
-
-  # Let GitHub append the target to the job ID only when the matrix runs.
-  Package:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    needs: [test, verify]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [Linux, Windows, macOS]
-        arch: [AMD64, ARM64]
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          # Cross-builds target six different platforms on identical Linux hosts.
-          cache: false
-      - name: Build Synlink and verify the archive
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          ARCH: ${{ matrix.arch }}
-          CGO_ENABLED: '0'
-        run: |
-          platform="${PLATFORM,,}"
-          export GOOS="${platform/macos/darwin}" GOARCH="${ARCH,,}"
-          binary="synlink$(go env GOEXE)"
-          go build -trimpath -ldflags="-s -w" -o "$binary" .
-          sha256sum "$binary" > SHA256SUMS
-          mkdir dist unpacked
-          output="dist/synlink-$platform-$GOARCH"
-          if [[ "$GOOS" == windows ]]; then
-            zip "$output.zip" "$binary" SHA256SUMS LICENSE THIRD-PARTY-NOTICES
-            unzip -q "$output.zip" -d unpacked
-          else
-            tar -czf "$output.tar.gz" "$binary" SHA256SUMS LICENSE THIRD-PARTY-NOTICES
-            tar -xzf "$output.tar.gz" -C unpacked
-            test -x "unpacked/$binary"
-          fi
-          cd unpacked
-          test -s LICENSE
-          test -s THIRD-PARTY-NOTICES
-          sha256sum --check SHA256SUMS
-      - name: Upload ${{ matrix.platform }} ${{ matrix.arch }} archive
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: dist/*
-          archive: false
-          if-no-files-found: error
+      - name: Verify client checksums and routing
+        run: bash .github/scripts/test-clients.sh

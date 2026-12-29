@@ -4,6 +4,14 @@ English | [简体中文](README.zh-CN.md)
 
 Synlink turns an EasyConnect or aTrust VPN connection into local SOCKS5 and HTTP proxies. You can also connect a phone over Shadowsocks. The Go executable includes both VPN clients. Use the [Docker setup](docs/docker.md) if sign-in requires the vendor client.
 
+## Downloads
+
+Choose a package from [GitHub Releases](https://github.com/Nazumeki/synlink/releases). Check its SHA-256 hash against the release’s `SHA256SUMS` before unpacking it.
+
+- **Desktop app** — download `synlink-app` for Windows x64, Linux x64 or macOS. Keep the extracted files together. Open **Settings** to see the version.
+- **Android** — when available, extract the Android ZIP and install the APK for your device, usually `arm64-v8a`. For iOS, follow the [build guide](gui/README.md#run-and-package).
+- **Command line** — download `synlink-cli` for Windows, Linux or macOS on AMD64 or ARM64. For example, choose `synlink-cli-v0.1.0-macos-arm64.tar.gz` for Apple silicon. Each archive also contains a checksum for the executable. Run `synlink --version` to check the build.
+
 ## Desktop and mobile app
 
 The Flutter app runs on Windows, macOS, Linux, Android and iOS. See the [app guide](gui/README.md) for setup and build instructions.
@@ -30,8 +38,6 @@ go run . atrust --server vpn.campus.example --port 8443
 Check the displayed gateway and follow the prompts. For aTrust, select a sign-in method offered by your gateway. For CAS or OAuth2, open the displayed link in your browser and paste the callback URL into the terminal. Keep session links and terminal output private. Press Ctrl+C to disconnect.
 
 To build a standalone executable, run `go build .`. In the commands above, replace `go run .` with `.\synlink.exe` on Windows or `./synlink` on Linux and macOS. Run `go test ./...` to test locally without a campus account.
-
-For prebuilt command-line binaries, open **Actions → Test and package Synlink → Run workflow** on GitHub. Manual runs and pushes of `v*` tags produce downloadable archives for Windows, Linux and macOS on AMD64 and ARM64 after all checks pass. Choose the archive for your platform, such as `synlink-macos-arm64.tar.gz` for Apple silicon. Each archive includes `SHA256SUMS` for the executable, the license and third-party notices.
 
 Synlink checks gateway and tunnel certificates against the system trust store. Gateways with untrusted certificates or mismatched hostnames will fail to connect. EasyConnect uses a legacy TLS 1.1 and RC4 tunnel for protocol compatibility. Prefer a modern VPN protocol when your institution offers one.
 
@@ -108,6 +114,19 @@ For compatible Cisco AnyConnect, Pulse or Array gateways on Linux, [OpenConnect]
 ```sh
 openconnect --protocol=anyconnect --script-tun --script "ocproxy -D 11080" vpn.campus.example
 ```
+
+## Publishing a release
+
+The Git tag sets the version for both clients. From the commit to release, push a new tag such as `v0.1.0`. Use `v0.1.0-rc.1` for a prerelease. Tags require all three numeric components and cannot include `+build` metadata.
+
+```sh
+git tag -a v0.1.0 -m "Synlink v0.1.0"
+git push origin v0.1.0
+```
+
+[CI](.github/workflows/ci.yml) runs the Go, Flutter, routing and configuration checks. [Release](.github/workflows/release.yml) compiles the apps alongside CI on pull requests and `main`. For a new version tag, Release runs CI on the tagged commit before publishing the CLI and app packages, checksums and generated release notes. [Android signing](gui/README.md#android-release-signing) is optional. The iOS build is a compile check only.
+
+For CLI and desktop previews, use **Actions → Release → Run workflow**. A manual run skips signing and publishing, even when you select a tag. Branch previews show `dev-<commit>`. Local builds default to `dev`.
 
 ## License
 

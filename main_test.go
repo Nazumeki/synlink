@@ -35,7 +35,7 @@ func TestHelpRequiresExplicitGateway(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"atrust", "--help"}, {"easyconnect", "-h"}, {"profiles", "-h"}} {
 		var output strings.Builder
 		_, err := parse(args, &output)
-		if !errors.Is(err, flag.ErrHelp) || output.String() != "Usage: synlink <easyconnect|atrust> --server HOST [--port PORT] [--mobile LAN_IP]\n       synlink profiles --server HOST\n" {
+		if !errors.Is(err, flag.ErrHelp) || output.String() != "Usage: synlink <easyconnect|atrust> --server HOST [--port PORT] [--mobile LAN_IP]\n       synlink profiles --server HOST\n       synlink --version\n" {
 			t.Errorf("%v: help %q, error %v", args, output.String(), err)
 		}
 	}

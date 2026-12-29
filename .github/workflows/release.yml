@@ -1,0 +1,233 @@
+name: Release
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+      && format('Preview · {0} · Run #{1}', github.ref_name, github.run_number)
+      || github.ref_type == 'tag' && format('Release · {0}', github.ref_name)
+      || github.event_name == 'pull_request' && format('Build · PR #{0}', github.event.pull_request.number)
+      || format('Build · {0}', github.ref_name) }}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Resolve version
+    if: github.event_name != 'push' || (!github.event.deleted && (github.ref_type == 'branch' || github.event.created))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      package: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
+      version: ${{ steps.resolve.outputs.version }}
+      build_name: ${{ steps.resolve.outputs.build_name }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .github/.go-version
+          cache: false
+      - id: resolve
+        run: go run ./tools/version >> "$GITHUB_OUTPUT"
+
+  # Pull requests and main already run CI independently.
+  ci:
+    name: CI
+    if: needs.version.outputs.package == 'true'
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  cli:
+    name: Package CLI (${{ matrix.platform }} ${{ matrix.arch }})
+    if: needs.version.outputs.package == 'true'
+    needs: [version, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows, macos]
+        arch: [amd64, arm64]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .github/.go-version
+          # Cross-builds target six different platforms on identical Linux hosts.
+          cache: false
+      - name: Build Synlink and verify the archive
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          GOARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash .github/scripts/package-cli.sh
+      - name: Upload ${{ matrix.platform }} ${{ matrix.arch }} archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*
+          archive: false
+          if-no-files-found: error
+
+  flutter:
+    name: Flutter (${{ matrix.targets }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { targets: 'Linux and Android', runner: ubuntu-24.04 }
+          - { targets: 'macOS and iOS', runner: macos-15 }
+          - { targets: Windows, runner: windows-2025 }
+    defaults:
+      run:
+        working-directory: gui
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      BUILD_NAME: ${{ needs.version.outputs.build_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter
+      - name: Install Linux desktop development files
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev
+      - name: Build ${{ matrix.targets }}
+        run: |
+          flags=(--release --no-pub --build-name="$BUILD_NAME" --build-number="$GITHUB_RUN_NUMBER"
+                 --dart-define="SYNLINK_VERSION=$VERSION")
+          case "$RUNNER_OS" in
+            Linux)
+              flutter build linux "${flags[@]}"
+              flutter build apk "${flags[@]}" --split-per-abi
+              ;;
+            macOS)
+              flutter build macos "${flags[@]}"
+              flutter build ios "${flags[@]}" --no-codesign
+              ;;
+            Windows) flutter build windows "${flags[@]}" ;;
+          esac
+      - name: Package the desktop app
+        if: needs.version.outputs.package == 'true'
+        run: bash ../.github/scripts/package-desktop.sh
+      - name: Upload desktop app
+        if: needs.version.outputs.package == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: gui/build/dist/*
+          archive: false
+          if-no-files-found: error
+      - name: Stage APKs for the signing job
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-signing-input
+          path: gui/build/app/outputs/flutter-apk/app-*-release.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  signing:
+    name: Signing
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+    needs: [version, ci, flutter]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/sign-android.sh
+            LICENSE
+            THIRD-PARTY-NOTICES
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-signing-input
+          path: apks
+      - name: Sign and verify APKs
+        id: sign
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: bash .github/scripts/sign-android.sh
+      - name: Upload signed Android archive
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/*-android.zip
+          archive: false
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+    needs: [version, ci, cli, flutter, signing]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Collect verified archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: synlink-*
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+      - name: Check the asset list and publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          SIGNED_ANDROID: ${{ needs.signing.outputs.signed }}
+        run: |
+          assets=(
+            synlink-cli-"$VERSION"-{linux,macos}-{amd64,arm64}.tar.gz
+            synlink-cli-"$VERSION"-windows-{amd64,arm64}.zip
+            synlink-app-"$VERSION"-{linux-amd64.tar.gz,macos.zip,windows-amd64.zip}
+          )
+          if [[ "$SIGNED_ANDROID" == true ]]; then assets+=("synlink-app-$VERSION-android.zip"); fi
+          for asset in "${assets[@]}"; do
+            test -s "$asset" || { echo "::error::Missing archive $asset"; exit 1; }
+          done
+          sha256sum "${assets[@]}" > SHA256SUMS
+
+          # A tag may have been moved or deleted while the builds ran.
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" --jq .sha)
+          test "$commit" = "$GITHUB_SHA" || { echo "::error::Tag $VERSION moved"; exit 1; }
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Synlink $VERSION" --generate-notes "${flags[@]}" "${assets[@]}" SHA256SUMS

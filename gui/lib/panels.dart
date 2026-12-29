@@ -83,6 +83,7 @@ class SettingsPanel extends StatefulWidget {
 }
 
 class _SettingsPanelState extends State<SettingsPanel> {
+  static const version = String.fromEnvironment('SYNLINK_VERSION', defaultValue: 'dev');
   late bool remember = widget.remember;
   late bool rememberSignIns = widget.rememberSignIns;
   late bool share = widget.mobile != null;
@@ -185,6 +186,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
         const SizedBox(height: 18),
         Message(context.strings.mobileNotice, error: false),
       ],
+      const SizedBox(height: 16),
+      Text(
+        'Synlink $version',
+        style: caption.copyWith(color: context.secondary),
+        textAlign: TextAlign.center,
+      ),
     ],
   );
 }

@@ -1,0 +1,21 @@
+name: Set up Flutter
+description: Prepare Flutter and the native Go binding for tests and builds.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: .github/.go-version
+    - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        flutter-version: '3.50.4'
+    - name: Prepare the Windows native build
+      if: runner.os == 'Windows'
+      working-directory: gui
+      shell: pwsh
+      run: .\tool\setup-windows.ps1
+    - name: Resolve Flutter dependencies
+      if: runner.os != 'Windows'
+      working-directory: gui
+      shell: bash
+      run: flutter pub get --enforce-lockfile

@@ -16,6 +16,9 @@ import (
 	"synlink/internal/profiles"
 )
 
+// Set by the release build with -ldflags "-X main.version=...".
+var version = "dev"
+
 func parse(args []string, out io.Writer) (app.Config, error) {
 	var o app.Config
 	flags := flag.NewFlagSet("synlink", flag.ContinueOnError)
@@ -23,6 +26,7 @@ func parse(args []string, out io.Writer) (app.Config, error) {
 	usage := func() {
 		fmt.Fprintln(out, "Usage: synlink <easyconnect|atrust> --server HOST [--port PORT] [--mobile LAN_IP]")
 		fmt.Fprintln(out, "       synlink profiles --server HOST")
+		fmt.Fprintln(out, "       synlink --version")
 	}
 	if len(args) == 0 {
 		usage()
@@ -103,6 +107,10 @@ func run(o app.Config) error {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("synlink", version)
+		return
+	}
 	o, err := parse(os.Args[1:], os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return

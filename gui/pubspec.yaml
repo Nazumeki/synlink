@@ -1,7 +1,8 @@
 name: synlink
 description: "A campus VPN proxy for EasyConnect and aTrust."
 publish_to: 'none'
-version: 0.1.0+1
+# The Release workflow sets the version from the Git tag.
+version: 0.0.0+1
 
 environment:
   sdk: ^3.14.4

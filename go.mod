@@ -8,6 +8,7 @@ require (
 	github.com/shadowsocks/go-shadowsocks2 v0.1.5
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/things-go/go-socks5 v0.1.1
+	golang.org/x/mod v0.39.0
 	golang.org/x/net v0.55.0
 	golang.org/x/term v0.43.0
 	gvisor.dev/gvisor v0.0.0-20260129214308-cb856800aa1c

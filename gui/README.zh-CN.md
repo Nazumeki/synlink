@@ -88,7 +88,18 @@ flutter devices
 
 打包时，请保留 Windows 的整个 `runner/Release` 目录或 Linux 的整个 `release/bundle` 目录。Linux 通过桌面环境的文件选择器门户导出配置，保存登录信息需要 libsecret 和 GNOME Keyring 等密钥环服务。在 Ubuntu 上，构建时请安装 `libsecret-1-dev`，运行时需要 `libsecret-1-0`。
 
-Android 构建默认使用本地调试密钥签名，仅供测试。正式发布前请自行配置签名。上面的 iOS 命令用于验证真机构建，生成的应用未签名。如需安装到设备上，请用 Xcode 打开 `ios/Runner.xcworkspace` 并选择签名团队。
+本地 Android 构建使用调试密钥签名，仅供测试。上面的 iOS 命令用于验证真机构建，生成的应用未签名。如需安装到设备上，请用 Xcode 打开 `ios/Runner.xcworkspace` 并选择签名团队。
+
+[发布版本](../README.zh-CN.md#发布版本)时，**设置** 中会显示完整的 Git 标签。Flutter 使用标签中的三段数字作为版本号，使用工作流运行编号作为构建号。无需修改 `pubspec.yaml` 中的开发版本号。
+
+### Android 发布签名
+
+如需发布 Android 应用，请在推送版本标签前，进入仓库的 **Settings → Secrets and variables → Actions** 添加两个仓库密钥。
+
+- `ANDROID_KEYSTORE_BASE64` 保存经过 Base64 编码的密钥库文件内容。密钥库中只保留一把发布密钥。
+- `ANDROID_KEYSTORE_PASSWORD` 保存密钥库和发布密钥共用的密码。
+
+后续更新请继续使用同一把密钥。工作流会替换调试签名，验证每个 APK，再将三个架构的 APK 打包到同一个 ZIP 文件中。两项均未配置时，工作流仍会构建 Android 应用，但不会发布 Android 压缩包。配置不完整或签名失败时，发布流程会终止。
 
 ## 开发与测试
 

@@ -88,7 +88,18 @@ Run `flutter run -d <device-id>` in `gui/`, for example `flutter run -d windows`
 
 Keep the entire Windows `runner/Release` or Linux `release/bundle` directory together. Linux uses the desktop file chooser portal for export and requires libsecret plus a keyring service such as GNOME Keyring for saved sign-ins. On Ubuntu install `libsecret-1-dev` to build and `libsecret-1-0` to run.
 
-Android builds use a local debug signing key for testing. Configure your own signing credentials for distribution. The unsigned iOS command checks the device build. Select a signing team in `ios/Runner.xcworkspace` to install it on a device.
+Local Android builds use a debug signing key for testing. The unsigned iOS command checks the device build. Select a signing team in `ios/Runner.xcworkspace` to install it on a device.
+
+In [release builds](../README.md#publishing-a-release), **Settings** shows the full Git tag. Flutter uses the numeric part as its build name and the workflow run number as its build number. Leave the development version in `pubspec.yaml` unchanged.
+
+### Android release signing
+
+To distribute Android builds, add two repository secrets under **Settings → Secrets and variables → Actions** before pushing a release tag.
+
+- `ANDROID_KEYSTORE_BASE64` holds the Base64-encoded contents of a keystore with a single release key.
+- `ANDROID_KEYSTORE_PASSWORD` holds the shared password for the keystore and its key.
+
+Keep the same key for updates. The workflow replaces the debug signature, verifies each APK and packages all three architectures in one ZIP. With both secrets absent, Android still builds and the release omits the ZIP. Incomplete or invalid credentials fail the release.
 
 ## Development
 

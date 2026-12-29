@@ -4,6 +4,14 @@
 
 Synlink 通过 EasyConnect 或 aTrust 连接 VPN，在本机提供 SOCKS5 和 HTTP 代理，也支持手机通过 Shadowsocks 接入。Synlink 的可执行文件内置了这两种 VPN 客户端。如果登录时必须使用厂商提供的客户端，请参考 [Docker 部署指南](docs/docker.md)。
 
+## 下载
+
+在 [GitHub Releases](https://github.com/Nazumeki/synlink/releases) 选择适合的压缩包。解压前，请将文件的 SHA-256 值与同一版本的 `SHA256SUMS` 进行核对。
+
+- **桌面应用** — 下载适用于 Windows x64、Linux x64 或 macOS 的 `synlink-app` 压缩包。解压后保留完整目录，在 **设置** 中查看版本号。
+- **Android** — 如果该版本提供 Android 压缩包，解压后安装与设备匹配的 APK，通常选择 `arm64-v8a`。iOS 请参考[构建指南](gui/README.zh-CN.md#运行和打包)。
+- **命令行** — `synlink-cli` 支持 Windows、Linux 和 macOS 的 AMD64、ARM64 架构。例如，搭载 Apple 芯片的 Mac 可选择 `synlink-cli-v0.1.0-macos-arm64.tar.gz`。压缩包内另附可执行文件的校验值。运行 `synlink --version` 查看版本号。
+
 ## 桌面和移动应用
 
 Flutter 图形客户端支持 Windows、macOS、Linux、Android 和 iOS。使用方法和构建步骤见[图形客户端指南](gui/README.zh-CN.md)。
@@ -30,8 +38,6 @@ go run . atrust --server vpn.campus.example --port 8443
 核对终端显示的网关地址，按提示登录。使用 aTrust 时，请从网关提供的登录方式中选择一种。如果选择 CAS 或 OAuth2，请在浏览器中打开终端显示的链接，再将回调网址粘贴到终端。请勿分享会话链接或终端输出。按 Ctrl+C 断开连接。
 
 运行 `go build .` 可生成独立的可执行文件。使用时，将上述命令中的 `go run .` 替换为 Windows 下的 `.\synlink.exe` 或 Linux 和 macOS 下的 `./synlink`。运行 `go test ./...` 可在本地执行测试，无需校园网账号。
-
-如需预编译的命令行版本，请在 GitHub 中选择 **Actions → Test and package Synlink → Run workflow**。手动运行或推送以 `v` 开头的标签后，所有检查通过即可下载 Windows、Linux 和 macOS 的 AMD64 和 ARM64 构建包。请按系统和处理器选择压缩包，例如搭载 Apple 芯片的 Mac 请选择 `synlink-macos-arm64.tar.gz`。每个压缩包均包含可执行文件、对应的 `SHA256SUMS` 校验文件、许可证和第三方声明。
 
 Synlink 使用系统信任的根证书验证网关和隧道证书。如果证书不受信任或主机名不匹配，连接将失败。为兼容 EasyConnect 协议，隧道仍使用较旧的 TLS 1.1 和 RC4。如果学校或单位提供更现代的 VPN 协议，建议优先使用。
 
@@ -108,6 +114,19 @@ proxies:
 ```sh
 openconnect --protocol=anyconnect --script-tun --script "ocproxy -D 11080" vpn.campus.example
 ```
+
+## 发布版本
+
+图形客户端和命令行客户端共用 Git 标签指定的版本号。在要发布的提交上创建并推送新标签，例如正式版 `v0.1.0` 或预发布版 `v0.1.0-rc.1`。标签必须包含三段数字，不能附加 `+build` 构建元数据。
+
+```sh
+git tag -a v0.1.0 -m "Synlink v0.1.0"
+git push origin v0.1.0
+```
+
+[CI](.github/workflows/ci.yml) 负责 Go、Flutter、分流和配置检查。提交拉取请求或推送到 `main` 时，[Release](.github/workflows/release.yml) 会与 CI 并行构建各平台应用。推送新版本标签后，Release 会对标签指向的提交运行 CI，全部通过后再发布命令行和应用压缩包、校验值和自动生成的发行说明。[Android 签名](gui/README.zh-CN.md#android-发布签名)为可选配置。iOS 仅验证编译是否成功。
+
+如需预览命令行和桌面构建包，请在 GitHub 中选择 **Actions → Release → Run workflow**。手动运行时即使选择标签，也会跳过签名和发布。分支预览版显示 `dev-<提交哈希>`，本地构建默认显示 `dev`。
 
 ## 许可证
 
