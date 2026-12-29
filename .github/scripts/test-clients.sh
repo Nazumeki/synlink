@@ -7,8 +7,8 @@ pushd "$clients" >/dev/null
 
 fetch() {
   local file=${1##*/}
-  curl --fail --silent --show-error --location --retry 3 --max-time 90 \
-    "https://github.com/$1" -o "$file"
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+    --retry 3 --max-time 90 "https://github.com/$1" -o "$file"
   echo "$2  $file" | sha256sum --check
 }
 fetch MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz \
