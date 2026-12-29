@@ -11,7 +11,8 @@ build_deb() {
   local name=$1 arch=$2 root=$3
   local installer="dist/$name-$VERSION-linux-$arch.deb"
   mkdir -p "$root/DEBIAN" "$root/usr/share/doc/$name"
-  install -m644 LICENSE THIRD-PARTY-NOTICES "$root/usr/share/doc/$name/"
+  # Minimal Debian systems retain copyright even when other docs are excluded.
+  cat LICENSE THIRD-PARTY-NOTICES > "$root/usr/share/doc/$name/copyright"
   cat > "$root/DEBIAN/control" <<EOF
 Package: $name
 Version: $deb_version
@@ -23,7 +24,8 @@ Priority: optional
 Description: Synlink campus VPN proxy (${name#synlink-})
 EOF
   if [[ "$name" == synlink-app ]]; then
-    echo 'Depends: libc6 (>= 2.38), libgtk-3-0t64, libsecret-1-0, libstdc++6' >> "$root/DEBIAN/control"
+    # GTK loads the graphics libraries at runtime, outside the ELF dependency list.
+    echo 'Depends: libc6 (>= 2.38), libgtk-3-0t64, libsecret-1-0, libstdc++6, libegl1, libgl1, libgles2' >> "$root/DEBIAN/control"
   fi
   dpkg-deb --root-owner-group --build "$root" "$installer"
   dpkg-deb --extract "$installer" "$root-check"
