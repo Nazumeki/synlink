@@ -27,7 +27,7 @@ ArchitecturesInstallIn64BitMode=x64os or arm64
 ChangesEnvironment=yes
 DisableDirPage=yes
 #else
-OutputBaseFilename=synlink-app-{#Version}-windows-amd64-setup
+OutputBaseFilename=synlink-{#Version}-windows-amd64-setup
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\synlink.exe

@@ -6,7 +6,7 @@ Synlink turns an EasyConnect or aTrust VPN connection into local SOCKS5 and HTTP
 
 ## Downloads
 
-Choose **Desktop app** (`synlink-app`) or **Command line** (`synlink-cli`) on [GitHub Releases](https://github.com/Nazumeki/synlink/releases). Check the installer’s SHA-256 hash against `SHA256SUMS` from the same release.
+On [GitHub Releases](https://github.com/Nazumeki/synlink/releases), choose **Desktop app** (`synlink-v*`) or **Command line** (`synlink-cli-v*`). Check the installer’s SHA-256 hash against `SHA256SUMS` from the same release.
 
 | Platform | Desktop app | Command line | Installation |
 | --- | --- | --- | --- |

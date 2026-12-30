@@ -7,7 +7,7 @@ trap 'rm -rf "$work"' EXIT
 cd "$work"
 export GITHUB_REPOSITORY=Nazumeki/synlink VERSION=v0.1.0-rc.2 SIGNED_ANDROID=false
 mkdir dist
-for file in synlink-app-"$VERSION"-{windows-amd64-setup.exe,linux-amd64.deb,macos.pkg} \
+for file in synlink-"$VERSION"-{windows-amd64-setup.exe,linux-amd64.deb,macos.pkg} \
             synlink-cli-"$VERSION"-{windows-setup.exe,linux-amd64.deb,linux-arm64.deb,macos.pkg}; do
   echo "$file" > "dist/$file"
 done
@@ -30,7 +30,7 @@ reject() {
 }
 
 reject 'missing iOS build'
-ipa="dist/synlink-app-$VERSION-ios-unsigned.ipa"
+ipa="dist/synlink-$VERSION-ios-unsigned.ipa"
 : > "$ipa"
 reject 'empty iOS build'
 echo ios > "$ipa"
@@ -43,7 +43,7 @@ rm dist/archive.zip
 export SIGNED_ANDROID=true
 reject 'missing APKs'
 for abi in arm64-v8a armeabi-v7a x86_64; do
-  echo "$abi" > "dist/synlink-app-$VERSION-android-$abi.apk"
+  echo "$abi" > "dist/synlink-$VERSION-android-$abi.apk"
 done
 verify 11
 : > "dist/synlink-cli-$VERSION-macos.pkg"

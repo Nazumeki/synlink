@@ -9,7 +9,7 @@ deb_version=${deb_version/-/\~}
 
 build_deb() {
   local name=$1 arch=$2 root=$3
-  local installer="dist/$name-$VERSION-linux-$arch.deb"
+  local installer="dist/${name%-app}-$VERSION-linux-$arch.deb"
   mkdir -p "$root/DEBIAN" "$root/usr/share/doc/$name"
   # Minimal Debian systems retain copyright even when other docs are excluded.
   cat LICENSE THIRD-PARTY-NOTICES > "$root/usr/share/doc/$name/copyright"

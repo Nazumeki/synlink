@@ -8,16 +8,17 @@ lipo -create "$work/amd64/synlink" "$work/arm64/synlink" -output "$work/cli/usr/
 
 for client in app cli; do
   root="$work/$client"
-  docs="$root/usr/local/share/doc/synlink-$client"
+  name="synlink-$client"
+  docs="$root/usr/local/share/doc/$name"
   mkdir -p "$docs"
   cp LICENSE THIRD-PARTY-NOTICES "$docs/"
-  installer="dist/synlink-$client-$VERSION-macos.pkg"
+  installer="dist/${name%-app}-$VERSION-macos.pkg"
   pkgbuild --root "$root" --install-location / \
     --identifier "io.github.nazumeki.synlink.$client" --version "$BUILD_NAME.$GITHUB_RUN_NUMBER" \
     "$installer"
   pkgutil --expand-full "$installer" "$root-check"
-  cmp LICENSE "$root-check/Payload/usr/local/share/doc/synlink-$client/LICENSE"
-  cmp THIRD-PARTY-NOTICES "$root-check/Payload/usr/local/share/doc/synlink-$client/THIRD-PARTY-NOTICES"
+  cmp LICENSE "$root-check/Payload/usr/local/share/doc/$name/LICENSE"
+  cmp THIRD-PARTY-NOTICES "$root-check/Payload/usr/local/share/doc/$name/THIRD-PARTY-NOTICES"
 done
 
 app="$work/app-check/Payload/Applications/Synlink.app/Contents"

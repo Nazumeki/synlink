@@ -2,7 +2,7 @@
 set -euo pipefail
 
 work=$1
-ipa="dist/synlink-app-$VERSION-ios-unsigned.ipa"
+ipa="dist/synlink-$VERSION-ios-unsigned.ipa"
 
 # Flutter skips IPA export with --no-codesign. Use the physical-device build.
 staged="$work/Payload/Runner.app"

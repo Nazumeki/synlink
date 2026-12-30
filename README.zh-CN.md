@@ -6,7 +6,7 @@ Synlink 通过 EasyConnect 或 aTrust 连接 VPN，在本机提供 SOCKS5 和 HT
 
 ## 下载
 
-在 [GitHub Releases](https://github.com/Nazumeki/synlink/releases) 选择桌面应用（`synlink-app`）或命令行客户端（`synlink-cli`）。安装前，请将安装文件的 SHA-256 值与同一版本的 `SHA256SUMS` 进行核对。
+在 [GitHub Releases](https://github.com/Nazumeki/synlink/releases) 选择桌面应用（`synlink-v*`）或命令行客户端（`synlink-cli-v*`）。安装前，请将安装文件的 SHA-256 值与同一版本的 `SHA256SUMS` 进行核对。
 
 | 平台 | 桌面应用 | 命令行客户端 | 安装方法 |
 | --- | --- | --- | --- |

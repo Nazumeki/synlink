@@ -33,7 +33,7 @@ mkdir -p dist
 for abi in armeabi-v7a arm64-v8a x86_64; do
   input="apks/app-$abi-release.apk"
   test -s "$input" || { echo "::error::Missing Android APK $input"; exit 1; }
-  apk="dist/synlink-app-$VERSION-android-$abi.apk"
+  apk="dist/synlink-$VERSION-android-$abi.apk"
   unzip -tq "$input" "lib/$abi/libsynlink_core.so"
   for file in LICENSE THIRD-PARTY-NOTICES; do
     unzip -p "$input" "assets/flutter_assets/assets/$file" | cmp "$file" -

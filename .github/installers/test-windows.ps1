@@ -9,14 +9,18 @@ function Invoke-SilentSetup([string]$File, [string[]]$Options = @()) {
 }
 
 foreach ($client in 'app', 'cli') {
-    $setup = Get-Item "dist\synlink-$client-$env:VERSION-windows*-setup.exe"
+    $setup = if ($client -eq 'cli') {
+        "dist\synlink-cli-$env:VERSION-windows-setup.exe"
+    } else {
+        "dist\synlink-$env:VERSION-windows-amd64-setup.exe"
+    }
     $dir = Join-Path $env:RUNNER_TEMP "Synlink $client"
-    Invoke-SilentSetup $setup.FullName "/DIR=`"$dir`""
+    Invoke-SilentSetup $setup "/DIR=`"$dir`""
     foreach ($file in 'synlink.exe', 'LICENSE', 'THIRD-PARTY-NOTICES') {
         if (!(Get-Item -LiteralPath "$dir\$file").Length) { throw "Missing or empty $file" }
     }
     if ($client -eq 'cli') {
-        Invoke-SilentSetup $setup.FullName
+        Invoke-SilentSetup $setup
         if ((& "$dir\synlink.exe" --version) -ne "synlink $env:VERSION") { throw 'Incorrect CLI version.' }
         $paths = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
         if (@($paths -eq $dir).Count -ne 1) { throw 'Expected one CLI entry on PATH.' }
