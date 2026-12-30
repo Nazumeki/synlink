@@ -88,7 +88,9 @@ flutter devices
 
 打包时，请保留 Windows 的整个 `runner/Release` 目录或 Linux 的整个 `release/bundle` 目录。Linux 通过桌面环境的文件选择器门户导出配置，保存登录信息需要 libsecret 和 GNOME Keyring 等密钥环服务。在 Ubuntu 上，构建时请安装 `libsecret-1-dev`，运行时需要 `libsecret-1-0`。
 
-本地 Android 构建使用调试密钥签名，仅供测试。上面的 iOS 命令用于验证真机构建，生成的应用未签名。如需安装到设备上，请用 Xcode 打开 `ios/Runner.xcworkspace` 并选择签名团队。
+本地 Android 构建使用调试密钥签名，仅供测试。
+
+上面的 iOS 命令会生成 `build/ios/iphoneos/Runner.app`。[发布脚本](../.github/installers/ios.sh)会将此真机构建放入未签名 IPA 的 `Payload/Runner.app` 目录。安装前，请为内嵌框架和应用签名，并为应用提供匹配的描述文件。如需从源码构建并安装，请用 Xcode 打开 `ios/Runner.xcworkspace`，选择签名团队并在设备上运行。
 
 [发布版本](../README.zh-CN.md#发布版本)时，**设置** 中会显示完整的 Git 标签。Flutter 使用标签中的三段数字作为版本号，使用工作流运行编号作为构建号。无需修改 `pubspec.yaml` 中的开发版本号。
 

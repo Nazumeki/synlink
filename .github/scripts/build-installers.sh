@@ -18,7 +18,10 @@ test "$("$work/$(go env GOHOSTARCH)/$binary" --version)" = "synlink $VERSION"
 
 case "$(go env GOHOSTOS)" in
   linux) bash .github/installers/linux.sh "$work" ;;
-  darwin) bash .github/installers/macos.sh "$work" ;;
+  darwin)
+    bash .github/installers/macos.sh "$work"
+    bash .github/installers/ios.sh "$work"
+    ;;
   windows) pwsh -NoProfile -File .github/installers/windows.ps1 "$work" ;;
   *) echo 'Unsupported installer platform' >&2; exit 1 ;;
 esac

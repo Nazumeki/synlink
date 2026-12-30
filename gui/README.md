@@ -88,7 +88,9 @@ Run `flutter run -d <device-id>` in `gui/`, for example `flutter run -d windows`
 
 Keep the entire Windows `runner/Release` or Linux `release/bundle` directory together. Linux uses the desktop file chooser portal for export and requires libsecret plus a keyring service such as GNOME Keyring for saved sign-ins. On Ubuntu install `libsecret-1-dev` to build and `libsecret-1-0` to run.
 
-Local Android builds use a debug signing key for testing. The unsigned iOS command checks the device build. Select a signing team in `ios/Runner.xcworkspace` to install it on a device.
+Local Android builds use a debug signing key for testing.
+
+The iOS command produces `build/ios/iphoneos/Runner.app`. The [release script](../.github/installers/ios.sh) places that device build in `Payload/Runner.app` inside the unsigned IPA. Before installing, sign the embedded frameworks and the app, and include a matching provisioning profile for the app. For a local build, open `ios/Runner.xcworkspace` in Xcode, select a signing team and run on your device.
 
 In [release builds](../README.md#publishing-a-release), **Settings** shows the full Git tag. Flutter uses the numeric part as its build name and the workflow run number as its build number. Leave the development version in `pubspec.yaml` unchanged.
 

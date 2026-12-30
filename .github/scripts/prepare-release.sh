@@ -36,6 +36,12 @@ case "$SIGNED_ANDROID" in
 esac
 
 echo
+echo '## iOS and iPadOS'
+installer app ios-unsigned.ipa 'iPhone and iPad · ARM64 · unsigned IPA'
+echo
+echo 'Requires iOS or iPadOS 15 or later. Before installing, sign the app and its frameworks and include a provisioning profile for your device.'
+
+echo
 echo '## Command line'
 installer cli windows-setup.exe 'Windows · x64 and ARM64'
 installer cli macos.pkg 'macOS · Apple silicon and Intel'

@@ -29,7 +29,13 @@ reject() {
   fi
 }
 
-verify 7
+reject 'missing iOS build'
+ipa="dist/synlink-app-$VERSION-ios-unsigned.ipa"
+: > "$ipa"
+reject 'empty iOS build'
+echo ios > "$ipa"
+verify 8
+grep -Fq 'unsigned IPA' notes.md
 if grep -q 'Android' notes.md; then exit 1; fi
 echo obsolete > dist/archive.zip
 reject 'extra archive'
@@ -39,6 +45,6 @@ reject 'missing APKs'
 for abi in arm64-v8a armeabi-v7a x86_64; do
   echo "$abi" > "dist/synlink-app-$VERSION-android-$abi.apk"
 done
-verify 10
+verify 11
 : > "dist/synlink-cli-$VERSION-macos.pkg"
 reject 'empty installer'

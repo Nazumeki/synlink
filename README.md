@@ -16,7 +16,9 @@ Choose **Desktop app** (`synlink-app`) or **Command line** (`synlink-cli`) on [G
 
 Windows installers are unsigned. macOS installers are unsigned and unnotarized. To check the installed version, open **Settings** in the app or run `synlink --version`.
 
-**Android** releases provide separate signed APKs. Install the one for your device, usually `arm64-v8a`. For iOS, follow the [build guide](gui/README.md#run-and-package).
+**Android** releases provide separate signed APKs. Install the one for your device, usually `arm64-v8a`.
+
+**iPhone and iPad** running iOS or iPadOS 15 or later can use the ARM64 build. Download the file ending in `-ios-unsigned.ipa` and sign it with a certificate and provisioning profile for your device before installing. See the [iOS build guide](gui/README.md#run-and-package).
 
 ## Desktop and mobile app
 
@@ -130,9 +132,9 @@ git tag -a v0.1.0 -m "Synlink v0.1.0"
 git push origin v0.1.0
 ```
 
-[CI](.github/workflows/ci.yml) checks Go, Flutter, routing, configuration and the release file list. On pull requests and `main`, [Release](.github/workflows/release.yml) builds and tests the installers alongside CI. For a new version tag, Release runs CI on the tagged commit and verifies the installers before publishing them with checksums and download links. [Android signing](gui/README.md#android-release-signing) is optional. The iOS build is a compile check only.
+[CI](.github/workflows/ci.yml) checks Go, Flutter, routing, configuration and the release file list. On pull requests and `main`, [Release](.github/workflows/release.yml) builds and tests the installers alongside CI. For a new version tag, Release runs CI on the tagged commit and verifies the installers and unsigned IPA before publishing them with checksums and download links. [Android signing](gui/README.md#android-release-signing) is optional.
 
-For preview installers, use **Actions → Release → Run workflow** and download the artifact for your OS. A manual run skips signing and publishing, even when you select a tag. Branch previews show `dev-<commit>`. Local builds default to `dev`.
+For previews, use **Actions → Release → Run workflow** and download the artifact for your OS. The `installers-macOS` artifact includes the unsigned iOS IPA. A manual run skips signing and publishing, even when you select a tag. Branch previews show `dev-<commit>`. Local builds default to `dev`.
 
 ## License
 

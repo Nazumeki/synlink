@@ -16,7 +16,9 @@ Synlink 通过 EasyConnect 或 aTrust 连接 VPN，在本机提供 SOCKS5 和 HT
 
 Windows 安装程序未签名，macOS 安装程序未签名且未经公证。安装后可在应用的**设置**中查看版本号，或运行 `synlink --version` 查看命令行客户端的版本号。
 
-**Android** 按架构分别提供已签名的 APK。直接安装与设备匹配的 APK，通常选择 `arm64-v8a`。iOS 请参考[构建指南](gui/README.zh-CN.md#运行和打包)。
+**Android** 按架构分别提供已签名的 APK。直接安装与设备匹配的 APK，通常选择 `arm64-v8a`。
+
+**iPhone 和 iPad** 需要 iOS 或 iPadOS 15 及以上版本。下载以 `-ios-unsigned.ipa` 结尾的 ARM64 真机构建，使用适用于设备的证书和描述文件签名后再安装。详见 [iOS 构建指南](gui/README.zh-CN.md#运行和打包)。
 
 ## 桌面和移动应用
 
@@ -130,9 +132,9 @@ git tag -a v0.1.0 -m "Synlink v0.1.0"
 git push origin v0.1.0
 ```
 
-[CI](.github/workflows/ci.yml) 负责 Go、Flutter、分流、配置和发布文件清单的检查。提交拉取请求或推送到 `main` 时，[Release](.github/workflows/release.yml) 会与 CI 并行构建和测试安装程序。推送新版本标签后，Release 会对标签指向的提交运行 CI，验证安装程序后再发布安装文件、校验值和下载链接。[Android 签名](gui/README.zh-CN.md#android-发布签名)为可选配置。iOS 仅验证编译是否成功。
+[CI](.github/workflows/ci.yml) 负责 Go、Flutter、分流、配置和发布文件清单的检查。提交拉取请求或推送到 `main` 时，[Release](.github/workflows/release.yml) 会与 CI 并行构建和测试安装程序。推送新版本标签后，Release 会对标签指向的提交运行 CI，验证安装程序和未签名的 IPA 后再发布安装文件、校验值和下载链接。[Android 签名](gui/README.zh-CN.md#android-发布签名)为可选配置。
 
-如需预览安装程序，请在 GitHub 中选择 **Actions → Release → Run workflow**，然后下载对应平台的构建产物。手动运行时即使选择标签，也会跳过签名和发布。分支预览版显示 `dev-<提交哈希>`，本地构建默认显示 `dev`。
+如需预览安装程序，请在 GitHub 中选择 **Actions → Release → Run workflow**，然后下载对应平台的构建产物。未签名的 iOS IPA 包含在 `installers-macOS` 中。手动运行时即使选择标签，也会跳过签名和发布。分支预览版显示 `dev-<提交哈希>`，本地构建默认显示 `dev`。
 
 ## 许可证
 
